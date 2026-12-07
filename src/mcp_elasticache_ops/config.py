@@ -201,3 +201,20 @@ def memcached_nodes(raw: str | None) -> tuple[tuple[str, int], ...]:
 
 
 MAX_MEMCACHED_NODES = 64
+
+
+MIN_HTTP_TOKEN_CHARS = 16
+
+
+def http_auth_token() -> str | None:
+    """``MCP_AUTH_TOKEN`` (or ``MCP_AUTH_TOKEN_FILE``): bearer token the HTTP transport requires, if set."""
+    token = os.getenv("MCP_AUTH_TOKEN") or None
+    token_file = os.getenv("MCP_AUTH_TOKEN_FILE")
+    if not token and token_file:
+        token = Path(token_file).read_text(encoding="utf-8").strip() or None
+    if token is not None and (len(token) < MIN_HTTP_TOKEN_CHARS or any(c.isspace() for c in token)):
+        raise ConfigError(
+            f"MCP_AUTH_TOKEN must be at least {MIN_HTTP_TOKEN_CHARS} characters with no whitespace "
+            "(for example the output of `openssl rand -hex 32`)"
+        )
+    return token

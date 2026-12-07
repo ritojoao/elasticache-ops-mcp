@@ -20,9 +20,10 @@ from mcp.types import ToolAnnotations
 from pydantic import Field
 
 from . import dataplane, memcached  # noqa: F401  (memcached: tool modules and tests reach it via server)
-from .config import ControlPlaneConfig, DataPlaneConfig, MemcachedConfig, max_output_chars
+from .config import ConfigError, ControlPlaneConfig, DataPlaneConfig, MemcachedConfig, http_auth_token, max_output_chars
 from .connection import build_client, diagnose_connectivity  # noqa: F401  (patched via server in tests)
 from .controlplane import REGION_PATTERN, ControlPlane, botocore_hint
+from .http_auth import StaticBearerToken, is_loopback
 from .safe_client import SafeRedis
 
 log = logging.getLogger("mcp_elasticache_ops")
@@ -332,15 +333,45 @@ maxclients (65000 default), and the fix (connection pool, idle timeout, client b
 # ------------------------------------------------------------------------ main
 
 
+def _env_flag(name: str) -> bool:
+    return os.getenv(name, "").strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _http_auth(parser: argparse.ArgumentParser, host: str, allow_unauthenticated: bool) -> StaticBearerToken | None:
+    """Bearer-token verifier for http, or None. Refuses a non-loopback bind with no token unless explicitly allowed."""
+    try:
+        token = http_auth_token()
+    except (ConfigError, OSError) as exc:
+        parser.error(str(exc))
+    if token:
+        return StaticBearerToken(token)
+    if not is_loopback(host) and not allow_unauthenticated:
+        parser.error(
+            f"refusing to serve http on {host} without authentication: set MCP_AUTH_TOKEN (clients send "
+            "'Authorization: Bearer <token>'), bind to 127.0.0.1, or pass --allow-unauthenticated if a proxy in "
+            "front authenticates"
+        )
+    if not is_loopback(host):
+        log.warning("serving http on %s without authentication (--allow-unauthenticated)", host)
+    return None
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog="mcp-elasticache-ops", description=INSTRUCTIONS)
     parser.add_argument("--transport", choices=["stdio", "http"], default=os.getenv("MCP_TRANSPORT", "stdio"))
     parser.add_argument("--host", default=os.getenv("MCP_HOST", "127.0.0.1"), help="bind address for http")
     parser.add_argument("--port", type=int, default=int(os.getenv("MCP_PORT", "8000")), help="port for http")
     parser.add_argument("--log-level", default=os.getenv("MCP_LOG_LEVEL", "INFO"))
+    parser.add_argument(
+        "--allow-unauthenticated",
+        action="store_true",
+        default=_env_flag("MCP_ALLOW_UNAUTHENTICATED"),
+        help="serve http on a non-loopback address without MCP_AUTH_TOKEN (only behind a proxy that authenticates)",
+    )
     args = parser.parse_args(argv)
     logging.basicConfig(level=args.log_level.upper())
     if args.transport == "http":
+        mcp.auth = _http_auth(parser, args.host, args.allow_unauthenticated)
         mcp.run(transport="http", host=args.host, port=args.port, show_banner=False)
     else:
         mcp.run(transport="stdio", show_banner=False)

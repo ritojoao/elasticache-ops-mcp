@@ -16,10 +16,14 @@ This server cannot change data or configuration, by construction:
   by tools. `node_info` redacts password-like fields; `node_slowlog` hides arguments unless `include_args=true`;
   `aws_users` returns no credential material. IAM auth tokens are signed locally (SigV4) and sent only to the
   cache endpoint.
+- **HTTP transport.** `--transport http` on a non-loopback address refuses to start without `MCP_AUTH_TOKEN`;
+  requests without the bearer token get 401. Read-only does not mean harmless: the tools reveal topology, client
+  addresses and AWS inventory, so do not expose the port unauthenticated.
 - Use TLS (`ELASTICACHE_TLS=true`) with certificate verification on; `ELASTICACHE_TLS_VERIFY=false` is for tests only.
 
 Tests enforcing this: `tests/test_safe_client.py`, `tests/test_controlplane_tools.py` (recording client),
-`tests/test_server.py` (all tools annotated read-only).
+`tests/test_server.py` (all tools annotated read-only), `tests/test_http_auth.py` (HTTP bearer token and
+non-loopback refusal).
 
 ## Reporting a vulnerability
 
