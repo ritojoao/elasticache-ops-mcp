@@ -11,6 +11,8 @@ Before 1.0.0 a minor version can change behaviour; such changes are listed under
 ### Security
 - `--transport http` now supports a bearer token: `MCP_AUTH_TOKEN` (or `MCP_AUTH_TOKEN_FILE`). Requests without it,
   or with a wrong one, get HTTP 401. The token is compared in constant time and must be at least 16 characters.
+- `--transport http` checks the `Host` and `Origin` headers on a loopback bind (FastMCP host/origin protection,
+  `auto`): a request naming another site gets 421 or 403, which blocks DNS rebinding from a web page.
 
 ### Changed
 - `--transport http` on a non-loopback `--host` (anything but 127.0.0.0/8, `::1`, `localhost`) refuses to start without
@@ -28,6 +30,9 @@ Before 1.0.0 a minor version can change behaviour; such changes are listed under
 - `.github/workflows/ci.yml` job `latest-deps`: weekly canary that resolves the newest dependencies, ignoring
   `uv.lock`, and runs the tests and mypy.
 - `docs/best-practices.md`: AWS guidance mapped to the checks, with the gaps.
+- Published to PyPI as `mcp-elasticache-ops`: the quick start is `uvx mcp-elasticache-ops`. `server.json` and an
+  `mcp-name` marker in the README for the official MCP registry.
+- `publish.yml` runs `scripts/release-check.sh` before building the release artifacts.
 - README section "Reaching a private cache" (SSM port forwarding, `ELASTICACHE_TLS_CHECK_HOSTNAME=false` for a tunnel).
 
 ### Fixed
@@ -178,8 +183,6 @@ Before 1.0.0 a minor version can change behaviour; such changes are listed under
   generated files with the tree, exits 1 on a difference and writes nothing into the repo.
 - `tests/test_server.py` `AUDIT_CALLS` adds `aws_parameters` with `diff_engine_defaults=True`. That path calls
   `DescribeEngineDefaultParameters` and was missing from the IAM pin. The pin and `docs/iam-matrix.md` were regenerated.
-- Generated files regenerated (`scripts/regen.py`): `aws_global_datastore_failover_readiness` was missing from
-  `docs/iam-matrix.md` and `tests/tool_schemas.json`, which were stale.
 - `tests/pass_floor.txt` raised to the new passing count.
 - `aws_cost_overview` idle and oversized findings name the reservation when the group's nodes are covered by one, and
   point to `aws_reserved_nodes` before any downsize or delete. Before this, the advice could contradict the reserved-node
@@ -194,11 +197,9 @@ Before 1.0.0 a minor version can change behaviour; such changes are listed under
 - `MAX_TOOLS_LIST_BYTES` raised from 53_400 to 54_000: the 64th tool (measured 53_804).
 - `MAX_TOOLS_LIST_BYTES` raised from 52_300 to 53_400: the 63rd tool (measured 53_069).
 - Log delivery went into `aws_triage`, not `aws_security_audit`: a new category there breaks the category-order test.
-
 - `MAX_TOOLS_LIST_BYTES` raised from 51_200 to 52_300 in `tests/test_tool_surface.py`: the 62nd tool adds its schema
   and description to `tools/list` (measured 52_253 before trimming the docstring).
 - `MEMORY STATS` was already on the SafeRedis allowlist; the audited fake now answers it with a dict.
-
 - Tree hygiene: stale `__pycache__` removed locally (none tracked); tool-count consistency pinned by
   `tests/test_surface_pin.py`.
 - tools/list byte budget 49_500 to 50_500: one new tool and longer `node_latency` text.
