@@ -13,6 +13,7 @@ import time
 import pytest
 import redis
 from botocore.exceptions import ConnectTimeoutError
+from botocore.parsers import ResponseParserError
 from fastmcp import Client
 
 from mcp_elasticache_ops import dataplane, server
@@ -82,6 +83,35 @@ async def test_aws_tool_turns_a_connect_timeout_into_error_and_hint(monkeypatch,
         res = await c.call_tool(name, args, raise_on_error=False)
     data = _payload(res)
     assert data.get("error") and data.get("hint"), (name, data)
+
+
+class _UnparseableClient:
+    """Every API call fails the way botocore does when a proxy or emulator answers with an HTML page."""
+
+    def __getattr__(self, _name: str):
+        def fail(*_a, **_k):
+            raise ResponseParserError("Unable to parse response, invalid XML received: b'<!doctype html>" + "x" * 2000)
+
+        return fail
+
+
+class _UnparseableSession:
+    def client(self, *_a, **_k):
+        return _UnparseableClient()
+
+
+@pytest.mark.parametrize(("name", "args"), _first_call("aws_"), ids=lambda v: v if isinstance(v, str) else "")
+async def test_aws_tool_turns_an_unparseable_response_into_error_and_hint(monkeypatch, name, args):
+    plane = ControlPlane(
+        ControlPlaneConfig(region="us-east-1", regions=("us-east-1",)), session_factory=_UnparseableSession
+    )
+    monkeypatch.setattr(server, "control_plane", lambda: plane)
+    async with Client(server.mcp) as c:
+        res = await c.call_tool(name, args, raise_on_error=False)
+    assert not res.is_error, f"{name} raised instead of returning a structured error: {res.content}"
+    data = _payload(res)
+    assert _mentions(data, "ResponseParserError"), (name, json.dumps(data, default=str)[:300])
+    assert len(json.dumps(data, default=str)) < 20_000
 
 
 class _Broken:

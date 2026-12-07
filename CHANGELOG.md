@@ -38,6 +38,9 @@ Before 1.0.0 a minor version can change behaviour; such changes are listed under
 - README section "Reaching a private cache" (SSM port forwarding, `ELASTICACHE_TLS_CHECK_HOSTNAME=false` for a tunnel).
 
 ### Fixed
+- `aws_*` tools return `{error: "ResponseParserError", message, hint}` when the AWS endpoint answers with something that
+  is not an AWS response (a proxy page, a wrong `AWS_ENDPOINT_URL`, an emulator without the API). Before, the botocore
+  exception escaped as a raw tool error with the whole HTML body.
 - `node_connectivity` on a plaintext port: the TLS probe waits at most 1.5 s instead of the full timeout.
 - `node_keyspace_sample` adds a `sampling_note` when the sample did not cover the keyspace, since rare big keys can be
   missed.
