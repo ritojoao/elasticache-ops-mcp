@@ -62,6 +62,22 @@ def test_token_from_file(monkeypatch, tmp_path):
     assert http_auth_token() == TOKEN
 
 
+def test_empty_token_file_is_rejected(monkeypatch, tmp_path):
+    f = tmp_path / "token"
+    f.write_text("\n", encoding="utf-8")
+    monkeypatch.setenv("MCP_AUTH_TOKEN_FILE", str(f))
+    with pytest.raises(ConfigError, match="is empty"):
+        http_auth_token()
+
+
+def test_weak_token_from_file_names_the_file(monkeypatch, tmp_path):
+    f = tmp_path / "token"
+    f.write_text("short", encoding="utf-8")
+    monkeypatch.setenv("MCP_AUTH_TOKEN_FILE", str(f))
+    with pytest.raises(ConfigError, match="MCP_AUTH_TOKEN_FILE"):
+        http_auth_token()
+
+
 @pytest.mark.parametrize("bad", ["short", "has space in the middle of it", "x" * 15])
 def test_weak_token_is_rejected(monkeypatch, bad):
     monkeypatch.setenv("MCP_AUTH_TOKEN", bad)
@@ -125,7 +141,7 @@ def _free_port() -> int:
         return s.getsockname()[1]
 
 
-def _initialize(port: int, token: str | None) -> int:
+def _initialize(port: int, token: str | None, extra: dict[str, str] | None = None) -> int:
     body = {
         "jsonrpc": "2.0",
         "id": 1,
@@ -135,6 +151,7 @@ def _initialize(port: int, token: str | None) -> int:
     headers = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream"}
     if token is not None:
         headers["Authorization"] = f"Bearer {token}"
+    headers.update(extra or {})
     req = urllib.request.Request(f"http://127.0.0.1:{port}/mcp", data=json.dumps(body).encode(), headers=headers)
     try:
         with urllib.request.urlopen(req, timeout=5) as resp:
@@ -164,6 +181,39 @@ def test_http_server_requires_the_token():
         assert status == 401
         assert _initialize(port, "wrong-token-wrong-token-wrong") == 401
         assert _initialize(port, TOKEN) == 200
+    finally:
+        proc.terminate()
+        proc.wait(timeout=10)
+
+
+def _start(port: int, env: dict[str, str]) -> subprocess.Popen:
+    proc = subprocess.Popen(
+        [sys.executable, "-I", "-m", "mcp_elasticache_ops", "--transport", "http", "--port", str(port)],
+        env={"PATH": os.environ.get("PATH", ""), "ELASTICACHE_CONTROL_PLANE": "false", **env},
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    deadline = time.monotonic() + 45
+    while True:
+        try:
+            with socket.create_connection(("127.0.0.1", port), timeout=1):
+                return proc
+        except OSError:
+            if time.monotonic() > deadline or proc.poll() is not None:
+                proc.kill()
+                raise
+            time.sleep(0.3)
+
+
+def test_loopback_server_rejects_foreign_host_and_origin():
+    """DNS rebinding: a page on another site must not reach a loopback server, even without a token."""
+    port = _free_port()
+    proc = _start(port, {})
+    try:
+        assert _initialize(port, None) == 200
+        assert _initialize(port, None, {"Host": "evil.example"}) >= 400
+        assert _initialize(port, None, {"Origin": "http://evil.example"}) >= 400
+        assert _initialize(port, None, {"Origin": f"http://localhost:{port}"}) == 200
     finally:
         proc.terminate()
         proc.wait(timeout=10)

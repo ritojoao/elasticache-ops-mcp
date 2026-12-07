@@ -318,25 +318,6 @@ uv run mcp-elasticache-ops                         # stdio
 uv run mcp-elasticache-ops --transport http --port 8000
 ```
 
-### HTTP transport
-
-Over stdio only the client that spawned the server can reach it. Over HTTP anyone who can reach the port can call
-every tool, and the `aws_*` tools run with the server's AWS credentials. So:
-
-- On `127.0.0.1`, `::1` or `localhost` (the default `--host`), no token is required.
-- On any other address the server refuses to start unless `MCP_AUTH_TOKEN` (or `MCP_AUTH_TOKEN_FILE`) is set.
-  Clients then send `Authorization: Bearer <token>`; a missing or wrong token gets HTTP 401.
-- `--allow-unauthenticated` (or `MCP_ALLOW_UNAUTHENTICATED=true`) lifts the refusal, for a reverse proxy in front
-  that authenticates. The server logs a warning.
-
-```bash
-export MCP_AUTH_TOKEN=$(openssl rand -hex 32)
-uv run mcp-elasticache-ops --transport http --host 0.0.0.0 --port 8000
-```
-
-The token is one shared secret (at least 16 characters, compared in constant time), not per-user auth. Put TLS in
-front of the port (ALB, nginx) so the token does not travel in clear text.
-
 Claude Desktop / Claude Code:
 
 ```json
@@ -354,6 +335,33 @@ Claude Desktop / Claude Code:
     }
   }
 }
+```
+
+### HTTP transport
+
+Over stdio only the client that spawned the server can reach it. Over HTTP anyone who can reach the port can call
+every tool, and the `aws_*` tools run with the server's AWS credentials. So:
+
+- On `127.0.0.1`, `::1` or `localhost` (the default `--host`), no token is required. Requests whose `Host` or
+  `Origin` header is not local are refused (421 or 403), so a web page cannot reach the server through DNS rebinding.
+- On any other address the server refuses to start unless `MCP_AUTH_TOKEN` (or `MCP_AUTH_TOKEN_FILE`) is set.
+  Clients then send `Authorization: Bearer <token>`; a missing or wrong token gets HTTP 401.
+- `--allow-unauthenticated` (or `MCP_ALLOW_UNAUTHENTICATED=true`) lifts the refusal, for a reverse proxy in front
+  that authenticates. The server logs a warning.
+
+```bash
+export MCP_AUTH_TOKEN=$(openssl rand -hex 32)
+uv run mcp-elasticache-ops --transport http --host 0.0.0.0 --port 8000
+```
+
+The token is one shared secret (at least 16 characters, compared in constant time), not per-user auth. Put TLS in
+front of the port (ALB, nginx) so the token does not travel in clear text.
+
+Client side, for example Claude Code:
+
+```bash
+claude mcp add --transport http elasticache-ops https://ops-host.example/mcp \
+  --header "Authorization: Bearer $MCP_AUTH_TOKEN"
 ```
 
 ## Tests

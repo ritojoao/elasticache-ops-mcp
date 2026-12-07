@@ -372,7 +372,8 @@ def main(argv: list[str] | None = None) -> None:
     logging.basicConfig(level=args.log_level.upper())
     if args.transport == "http":
         mcp.auth = _http_auth(parser, args.host, args.allow_unauthenticated)
-        mcp.run(transport="http", host=args.host, port=args.port, show_banner=False)
+        # "auto" checks Host and Origin on a loopback bind, so a web page cannot reach the server through DNS rebinding
+        mcp.run(transport="http", host=args.host, port=args.port, show_banner=False, host_origin_protection="auto")
     else:
         mcp.run(transport="stdio", show_banner=False)
 
