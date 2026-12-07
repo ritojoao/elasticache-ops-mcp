@@ -295,6 +295,7 @@ Which tool needs which action (and which tools lose data if one action is withhe
 | `MEMCACHED_HOST` / `MEMCACHED_PORT` | / `11211` | For `memcached_stats` |
 | `MEMCACHED_NODES` | | Comma-separated `host:port` list (max 64, IPv6 as `[::1]:11211`) for `memcached_cluster_stats`; invalid entries stop startup |
 | `MCP_AUTH_TOKEN` / `MCP_AUTH_TOKEN_FILE` | | Bearer token required by `--transport http` (at least 16 characters, no whitespace). Required on a non-loopback `--host` |
+| `MCP_ALLOWED_HOSTS` | | Comma-separated extra `Host` values the http guard accepts (`host` or `host:*`), for a reverse proxy on the same machine |
 | `MCP_ALLOW_UNAUTHENTICATED` | `false` | Serve http on a non-loopback address without a token (only behind an authenticating proxy) |
 | `MCP_MAX_OUTPUT_CHARS` | `60000` | Cap on any tool result (JSON characters, 1000 to 5000000). Longer lists are cut to their head; `findings`, `summary`, `notes` and counts stay; the result gets `truncated=true`, `omitted` and a hint |
 | `AWS_REGION` (or `AWS_DEFAULT_REGION`), `AWS_PROFILE` | | Standard boto3 credential chain |
@@ -342,8 +343,11 @@ Claude Desktop / Claude Code:
 Over stdio only the client that spawned the server can reach it. Over HTTP anyone who can reach the port can call
 every tool, and the `aws_*` tools run with the server's AWS credentials. So:
 
-- On `127.0.0.1`, `::1` or `localhost` (the default `--host`), no token is required. Requests whose `Host` or
-  `Origin` header is not local are refused (421 or 403), so a web page cannot reach the server through DNS rebinding.
+- On `127.0.0.1`, `::1` or `localhost` (the default `--host`), no token is required.
+- Any request that arrives over loopback must carry a local `Host` (else 421) and, if it has one, a local `Origin`
+  (else 403), so a web page cannot reach the server through DNS rebinding. This guard is always on. A reverse proxy
+  on the same machine that forwards the public `Host` needs `MCP_ALLOWED_HOSTS` (for example
+  `ops-host.example,ops-host.example:*`), or must send `Host: 127.0.0.1:<port>` upstream.
 - On any other address the server refuses to start unless `MCP_AUTH_TOKEN` (or `MCP_AUTH_TOKEN_FILE`) is set.
   Clients then send `Authorization: Bearer <token>`; a missing or wrong token gets HTTP 401.
 - `--allow-unauthenticated` (or `MCP_ALLOW_UNAUTHENTICATED=true`) lifts the refusal, for a reverse proxy in front

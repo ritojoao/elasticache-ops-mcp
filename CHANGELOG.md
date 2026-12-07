@@ -13,6 +13,7 @@ Before 1.0.0 a minor version can change behaviour; such changes are listed under
   or with a wrong one, get HTTP 401. The token is compared in constant time and must be at least 16 characters.
 - `--transport http` checks the `Host` and `Origin` headers on a loopback bind (FastMCP host/origin protection,
   `auto`): a request naming another site gets 421 or 403, which blocks DNS rebinding from a web page.
+  `MCP_ALLOWED_HOSTS` admits the public host name of a reverse proxy on the same machine.
 
 ### Changed
 - `--transport http` on a non-loopback `--host` (anything but 127.0.0.0/8, `::1`, `localhost`) refuses to start without
@@ -30,9 +31,10 @@ Before 1.0.0 a minor version can change behaviour; such changes are listed under
 - `.github/workflows/ci.yml` job `latest-deps`: weekly canary that resolves the newest dependencies, ignoring
   `uv.lock`, and runs the tests and mypy.
 - `docs/best-practices.md`: AWS guidance mapped to the checks, with the gaps.
-- Published to PyPI as `mcp-elasticache-ops`: the quick start is `uvx mcp-elasticache-ops`. `server.json` and an
+- Packaged for PyPI as `mcp-elasticache-ops`: the quick start is `uvx mcp-elasticache-ops`. `server.json` and an
   `mcp-name` marker in the README for the official MCP registry.
-- `publish.yml` runs `scripts/release-check.sh` before building the release artifacts.
+- `publish.yml` runs `scripts/release-check.sh` with `RELEASE_STRICT=1` before building: the CHANGELOG must have a
+  heading for the exact version, an `Unreleased` section is not enough.
 - README section "Reaching a private cache" (SSM port forwarding, `ELASTICACHE_TLS_CHECK_HOSTNAME=false` for a tunnel).
 
 ### Fixed

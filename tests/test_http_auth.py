@@ -15,7 +15,7 @@ import urllib.request
 import pytest
 
 from mcp_elasticache_ops import server
-from mcp_elasticache_ops.config import ConfigError, http_auth_token
+from mcp_elasticache_ops.config import ConfigError, http_allowed_hosts, http_auth_token
 from mcp_elasticache_ops.http_auth import StaticBearerToken, is_loopback
 
 TOKEN = "0123456789abcdef0123456789abcdef"
@@ -23,7 +23,7 @@ TOKEN = "0123456789abcdef0123456789abcdef"
 
 @pytest.fixture(autouse=True)
 def _clean_env(monkeypatch):
-    for name in ("MCP_AUTH_TOKEN", "MCP_AUTH_TOKEN_FILE", "MCP_ALLOW_UNAUTHENTICATED"):
+    for name in ("MCP_AUTH_TOKEN", "MCP_AUTH_TOKEN_FILE", "MCP_ALLOW_UNAUTHENTICATED", "MCP_ALLOWED_HOSTS"):
         monkeypatch.delenv(name, raising=False)
 
 
@@ -76,6 +76,21 @@ def test_weak_token_from_file_names_the_file(monkeypatch, tmp_path):
     monkeypatch.setenv("MCP_AUTH_TOKEN_FILE", str(f))
     with pytest.raises(ConfigError, match="MCP_AUTH_TOKEN_FILE"):
         http_auth_token()
+
+
+def test_missing_token_file_names_the_variable(monkeypatch, tmp_path):
+    monkeypatch.setenv("MCP_AUTH_TOKEN_FILE", str(tmp_path / "absent"))
+    with pytest.raises(ConfigError, match="MCP_AUTH_TOKEN_FILE .* cannot read"):
+        http_auth_token()
+
+
+def test_allowed_hosts_parsing(monkeypatch):
+    assert http_allowed_hosts() == []
+    monkeypatch.setenv("MCP_ALLOWED_HOSTS", " ops.example , ops.example:* ")
+    assert http_allowed_hosts() == ["ops.example", "ops.example:*"]
+    monkeypatch.setenv("MCP_ALLOWED_HOSTS", "http://ops.example/")
+    with pytest.raises(ConfigError):
+        http_allowed_hosts()
 
 
 @pytest.mark.parametrize("bad", ["short", "has space in the middle of it", "x" * 15])
@@ -211,9 +226,22 @@ def test_loopback_server_rejects_foreign_host_and_origin():
     proc = _start(port, {})
     try:
         assert _initialize(port, None) == 200
-        assert _initialize(port, None, {"Host": "evil.example"}) >= 400
-        assert _initialize(port, None, {"Origin": "http://evil.example"}) >= 400
+        assert _initialize(port, None, {"Host": "evil.example"}) == 421
+        assert _initialize(port, None, {"Origin": "http://evil.example"}) == 403
         assert _initialize(port, None, {"Origin": f"http://localhost:{port}"}) == 200
+    finally:
+        proc.terminate()
+        proc.wait(timeout=10)
+
+
+def test_allowed_hosts_lets_a_local_proxy_keep_the_client_host():
+    """A reverse proxy on the same machine forwards over loopback with the public Host; MCP_ALLOWED_HOSTS admits it."""
+    port = _free_port()
+    proc = _start(port, {"MCP_AUTH_TOKEN": TOKEN, "MCP_ALLOWED_HOSTS": "ops.example,ops.example:*"})
+    try:
+        assert _initialize(port, TOKEN, {"Host": "ops.example"}) == 200
+        assert _initialize(port, TOKEN, {"Host": "evil.example"}) == 421
+        assert _initialize(port, None, {"Host": "ops.example"}) == 401
     finally:
         proc.terminate()
         proc.wait(timeout=10)
