@@ -14,6 +14,7 @@ from functools import lru_cache
 from typing import Annotated, Any
 
 import botocore.exceptions
+import botocore.parsers
 import redis
 from fastmcp import FastMCP
 from mcp.types import ToolAnnotations
@@ -121,8 +122,9 @@ def connection_error_result(exc: BaseException) -> dict:
     """Structured result for a network failure towards a node: error type, message and a next step."""
     name, message = type(exc).__name__, str(exc)
     low = message.lower()
-    if isinstance(exc, botocore.exceptions.BotoCoreError):
+    if isinstance(exc, botocore.exceptions.BotoCoreError | botocore.parsers.ResponseParserError):
         hint = botocore_hint(exc)
+        message = message[:300]
     elif isinstance(exc, redis.exceptions.AuthenticationError):
         hint = "The node rejected the credentials; check ELASTICACHE_USERNAME and ELASTICACHE_PASSWORD(_FILE)."
     elif "ssl" in low or "tls" in low or "certificate" in low or "handshake" in low:
@@ -182,6 +184,7 @@ def _guarded(fn: Callable[..., Any]) -> Callable[..., Any]:
             socket.gaierror,
             ssl.SSLError,
             botocore.exceptions.BotoCoreError,
+            botocore.parsers.ResponseParserError,
         ) as exc:
             return connection_error_result(exc)
 
