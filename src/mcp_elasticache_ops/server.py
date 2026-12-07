@@ -20,7 +20,15 @@ from mcp.types import ToolAnnotations
 from pydantic import Field
 
 from . import dataplane, memcached  # noqa: F401  (memcached: tool modules and tests reach it via server)
-from .config import ConfigError, ControlPlaneConfig, DataPlaneConfig, MemcachedConfig, http_auth_token, max_output_chars
+from .config import (
+    ConfigError,
+    ControlPlaneConfig,
+    DataPlaneConfig,
+    MemcachedConfig,
+    http_allowed_hosts,
+    http_auth_token,
+    max_output_chars,
+)
 from .connection import build_client, diagnose_connectivity  # noqa: F401  (patched via server in tests)
 from .controlplane import REGION_PATTERN, ControlPlane, botocore_hint
 from .http_auth import StaticBearerToken, is_loopback
@@ -372,8 +380,19 @@ def main(argv: list[str] | None = None) -> None:
     logging.basicConfig(level=args.log_level.upper())
     if args.transport == "http":
         mcp.auth = _http_auth(parser, args.host, args.allow_unauthenticated)
+        try:
+            allowed_hosts = http_allowed_hosts()
+        except ConfigError as exc:
+            parser.error(str(exc))
         # "auto" checks Host and Origin on a loopback bind, so a web page cannot reach the server through DNS rebinding
-        mcp.run(transport="http", host=args.host, port=args.port, show_banner=False, host_origin_protection="auto")
+        mcp.run(
+            transport="http",
+            host=args.host,
+            port=args.port,
+            show_banner=False,
+            host_origin_protection="auto",
+            allowed_hosts=allowed_hosts or None,
+        )
     else:
         mcp.run(transport="stdio", show_banner=False)
 

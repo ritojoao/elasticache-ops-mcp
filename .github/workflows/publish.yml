@@ -23,6 +23,8 @@ jobs:
           test "v$v" = "${GITHUB_REF_NAME}" || { echo "tag ${GITHUB_REF_NAME} != version $v"; exit 1; }
       - name: Release check (CHANGELOG entry, README tool table, artifact contents)
         run: bash scripts/release-check.sh
+        env:
+          RELEASE_STRICT: "1"
       - run: uv build
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
