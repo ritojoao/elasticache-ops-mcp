@@ -1,0 +1,31 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.ritojoao/mcp-elasticache-ops",
+  "title": "ElastiCache Ops (read-only)",
+  "description": "Read-only MCP server for Amazon ElastiCache: Valkey, Redis OSS, Memcached and AWS control plane",
+  "repository": {
+    "url": "https://github.com/ritojoao/mcp-elasticache-ops",
+    "source": "github"
+  },
+  "version": "0.4.0",
+  "packages": [
+    {
+      "registryType": "pypi",
+      "registryBaseUrl": "https://pypi.org",
+      "identifier": "mcp-elasticache-ops",
+      "version": "0.4.0",
+      "runtimeHint": "uvx",
+      "transport": {
+        "type": "stdio"
+      },
+      "environmentVariables": [
+        {"name": "ELASTICACHE_HOST", "description": "Primary or configuration endpoint of the cache", "isRequired": true},
+        {"name": "ELASTICACHE_TLS", "description": "Set true for in-transit encryption", "default": "false"},
+        {"name": "ELASTICACHE_USERNAME", "description": "RBAC user"},
+        {"name": "ELASTICACHE_PASSWORD", "description": "AUTH token", "isSecret": true},
+        {"name": "AWS_REGION", "description": "Region for the aws_* tools"},
+        {"name": "AWS_PROFILE", "description": "Profile with elasticache:Describe* and cloudwatch:GetMetricData only"}
+      ]
+    }
+  ]
+}

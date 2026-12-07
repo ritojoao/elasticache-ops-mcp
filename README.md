@@ -1,8 +1,11 @@
 # mcp-elasticache-ops
 
+<!-- mcp-name: io.github.ritojoao/mcp-elasticache-ops -->
+
 **Ask your AI assistant why your ElastiCache is slow. It can look at everything and change nothing.**
 
 [![CI](https://github.com/ritojoao/mcp-elasticache-ops/actions/workflows/ci.yml/badge.svg)](https://github.com/ritojoao/mcp-elasticache-ops/actions/workflows/ci.yml)
+[![PyPI](https://img.shields.io/pypi/v/mcp-elasticache-ops)](https://pypi.org/project/mcp-elasticache-ops/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-blue)
 ![MCP](https://img.shields.io/badge/MCP-server-8A2BE2)
@@ -103,7 +106,8 @@ skips only the hostname match. Run `node_connectivity` first: it tells DNS, TCP,
 ## Quick start
 
 ```bash
-uvx --from git+https://github.com/ritojoao/mcp-elasticache-ops@v0.3.0 mcp-elasticache-ops
+uvx mcp-elasticache-ops            # latest release from PyPI
+uvx mcp-elasticache-ops@0.4.0      # or pin a version
 ```
 
 Claude Desktop / Claude Code:
@@ -113,7 +117,7 @@ Claude Desktop / Claude Code:
   "mcpServers": {
     "elasticache-ops": {
       "command": "uvx",
-      "args": ["--from", "git+https://github.com/ritojoao/mcp-elasticache-ops@v0.3.0", "mcp-elasticache-ops"],
+      "args": ["mcp-elasticache-ops"],
       "env": {
         "ELASTICACHE_HOST": "my-rg.xxxxxx.ng.0001.use1.cache.amazonaws.com",
         "ELASTICACHE_TLS": "true",
