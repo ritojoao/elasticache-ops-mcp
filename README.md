@@ -86,6 +86,8 @@ Run from your laptop, the data plane tools need a path into the VPC. The control
 credentials and work without it. Two options:
 
 1. **Run the server inside the VPC** (EC2, ECS or a bastion) and point your client at it over `--transport http`.
+   Set `MCP_AUTH_TOKEN` there: on any address other than loopback the server refuses to start without it (see
+   [HTTP transport](#http-transport)).
 2. **Open a tunnel from your machine.** With SSM Session Manager, no inbound port or key pair is needed:
 
 ```bash
@@ -288,6 +290,8 @@ Which tool needs which action (and which tools lose data if one action is withhe
 | `ELASTICACHE_TIMEOUT` | `5` | Socket timeout (s), must be greater than 0 |
 | `MEMCACHED_HOST` / `MEMCACHED_PORT` | / `11211` | For `memcached_stats` |
 | `MEMCACHED_NODES` | | Comma-separated `host:port` list (max 64, IPv6 as `[::1]:11211`) for `memcached_cluster_stats`; invalid entries stop startup |
+| `MCP_AUTH_TOKEN` / `MCP_AUTH_TOKEN_FILE` | | Bearer token required by `--transport http` (at least 16 characters, no whitespace). Required on a non-loopback `--host` |
+| `MCP_ALLOW_UNAUTHENTICATED` | `false` | Serve http on a non-loopback address without a token (only behind an authenticating proxy) |
 | `MCP_MAX_OUTPUT_CHARS` | `60000` | Cap on any tool result (JSON characters, 1000 to 5000000). Longer lists are cut to their head; `findings`, `summary`, `notes` and counts stay; the result gets `truncated=true`, `omitted` and a hint |
 | `AWS_REGION` (or `AWS_DEFAULT_REGION`), `AWS_PROFILE` | | Standard boto3 credential chain |
 | `ELASTICACHE_REGIONS` | | Comma-separated regions (max 8) that `aws_replication_groups` and `aws_triage` fan out over; the `region` tool argument overrides it |
@@ -309,6 +313,25 @@ uv sync
 uv run mcp-elasticache-ops                         # stdio
 uv run mcp-elasticache-ops --transport http --port 8000
 ```
+
+### HTTP transport
+
+Over stdio only the client that spawned the server can reach it. Over HTTP anyone who can reach the port can call
+every tool, and the `aws_*` tools run with the server's AWS credentials. So:
+
+- On `127.0.0.1`, `::1` or `localhost` (the default `--host`), no token is required.
+- On any other address the server refuses to start unless `MCP_AUTH_TOKEN` (or `MCP_AUTH_TOKEN_FILE`) is set.
+  Clients then send `Authorization: Bearer <token>`; a missing or wrong token gets HTTP 401.
+- `--allow-unauthenticated` (or `MCP_ALLOW_UNAUTHENTICATED=true`) lifts the refusal, for a reverse proxy in front
+  that authenticates. The server logs a warning.
+
+```bash
+export MCP_AUTH_TOKEN=$(openssl rand -hex 32)
+uv run mcp-elasticache-ops --transport http --host 0.0.0.0 --port 8000
+```
+
+The token is one shared secret (at least 16 characters, compared in constant time), not per-user auth. Put TLS in
+front of the port (ALB, nginx) so the token does not travel in clear text.
 
 Claude Desktop / Claude Code:
 
