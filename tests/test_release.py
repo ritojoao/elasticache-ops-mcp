@@ -80,3 +80,16 @@ def test_changelog_has_a_single_heading_per_released_version():
     changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
     headings = re.findall(r"^## (\d+\.\d+\.\d+)\b", changelog, flags=re.MULTILINE)
     assert len(headings) == len(set(headings)), f"duplicate version headings: {headings}"
+
+
+def test_server_json_matches_the_package_and_readme():
+    """server.json (MCP registry) carries the pyproject version, and the README has the mcp-name ownership marker."""
+    import json
+
+    meta = json.loads((ROOT / "server.json").read_text(encoding="utf-8"))
+    pkg = meta["packages"][0]
+    assert meta["version"] == pkg["version"] == __version__
+    assert pkg["registryType"] == "pypi"
+    assert pkg["identifier"] == "mcp-elasticache-ops"
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    assert f"mcp-name: {meta['name']}" in readme
