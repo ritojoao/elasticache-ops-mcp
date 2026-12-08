@@ -31,8 +31,10 @@ Before 1.0.0 a minor version can change behaviour; such changes are listed under
 - `.github/workflows/ci.yml` job `latest-deps`: weekly canary that resolves the newest dependencies, ignoring
   `uv.lock`, and runs the tests and mypy.
 - `docs/best-practices.md`: AWS guidance mapped to the checks, with the gaps.
-- Packaged for PyPI as `mcp-elasticache-ops`: the quick start is `uvx mcp-elasticache-ops`. `server.json` and an
-  `mcp-name` marker in the README for the official MCP registry.
+- Packaged for PyPI as `elasticache-ops-mcp`: the quick start is `uvx elasticache-ops-mcp`. The console script
+  `mcp-elasticache-ops` stays as an alias, and the Python module is still `mcp_elasticache_ops`. The GitHub repository is now
+  `ritojoao/elasticache-ops-mcp` (the old address redirects). `server.json` and an `mcp-name` marker in the README for
+  the official MCP registry.
 - `publish.yml` runs `scripts/release-check.sh` with `RELEASE_STRICT=1` before building: the CHANGELOG must have a
   heading for the exact version, an `Unreleased` section is not enough.
 - README section "Reaching a private cache" (SSM port forwarding, `ELASTICACHE_TLS_CHECK_HOSTNAME=false` for a tunnel).

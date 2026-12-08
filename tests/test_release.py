@@ -90,6 +90,6 @@ def test_server_json_matches_the_package_and_readme():
     pkg = meta["packages"][0]
     assert meta["version"] == pkg["version"] == __version__
     assert pkg["registryType"] == "pypi"
-    assert pkg["identifier"] == "mcp-elasticache-ops"
+    assert pkg["identifier"] == "elasticache-ops-mcp"
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     assert f"mcp-name: {meta['name']}" in readme

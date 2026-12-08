@@ -368,7 +368,7 @@ def _http_auth(parser: argparse.ArgumentParser, host: str, allow_unauthenticated
 
 
 def main(argv: list[str] | None = None) -> None:
-    parser = argparse.ArgumentParser(prog="mcp-elasticache-ops", description=INSTRUCTIONS)
+    parser = argparse.ArgumentParser(prog="elasticache-ops-mcp", description=INSTRUCTIONS)
     parser.add_argument("--transport", choices=["stdio", "http"], default=os.getenv("MCP_TRANSPORT", "stdio"))
     parser.add_argument("--host", default=os.getenv("MCP_HOST", "127.0.0.1"), help="bind address for http")
     parser.add_argument("--port", type=int, default=int(os.getenv("MCP_PORT", "8000")), help="port for http")
