@@ -1965,3 +1965,52 @@ def test_node_doctor_surfaces_quirk_findings():
     r.commands["LATENCY DOCTOR"] = _HEALTHY_LATENCY
     out = dataplane.node_doctor(r)
     assert [f["source"] for f in out["findings"]] == ["replica-serve-stale-data"]
+
+
+# ---------------------------------------------------------------- node_triage fails fast on an unreachable node
+
+
+class _CountingClient(redis.Redis):
+    """A client whose every command fails with ``exc``; counts the attempts."""
+
+    def __init__(self, exc: Exception):
+        super().__init__()
+        self._exc = exc
+        self.calls = 0
+
+    def execute_command(self, *args, **options):
+        self.calls += 1
+        raise self._exc
+
+
+_TRIAGE_SECTIONS = ["health", "memory", "replication", "clients", "commandstats", "slowlog", "latency", "doctor"]
+
+
+@pytest.mark.parametrize(
+    "exc",
+    [
+        redis.exceptions.ConnectionError("Error 61 connecting to 10.0.0.1:6379. Connection refused."),
+        redis.exceptions.TimeoutError("Timeout connecting to server"),
+    ],
+    ids=["refused", "connect-timeout"],
+)
+def test_triage_stops_after_the_first_connection_failure(exc):
+    """A refused or unreachable port must cost one connection attempt, not one per section (~35 s before)."""
+    client = _CountingClient(exc)
+    out = dataplane.triage(client)
+    first_calls = client.calls
+    assert first_calls <= 2, f"{first_calls} commands sent to a node that refused the connection"
+    assert out["status"] == "partial"
+    assert list(out["sections"]) == _TRIAGE_SECTIONS  # every section still reported
+    assert all(s["status"] == "unavailable" for s in out["sections"].values())
+    skipped = [s for name, s in out["sections"].items() if name != "health"]
+    assert all("not tried" in s["error"] and "connecting" in s["error"] for s in skipped), skipped
+    assert out["findings"][0]["section"] == "health" and out["findings"][0]["severity"] == "warning"
+
+
+def test_triage_keeps_going_after_a_read_timeout():
+    """A slow command is not an unreachable node: the other sections still run."""
+    client = _CountingClient(redis.exceptions.TimeoutError("Timeout reading from socket"))
+    out = dataplane.triage(client)
+    assert client.calls >= len(_TRIAGE_SECTIONS)
+    assert all("not tried" not in s["error"] for s in out["sections"].values())
