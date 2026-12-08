@@ -4,7 +4,7 @@
 
 **Ask your AI assistant why your ElastiCache is slow. It can look at everything and change nothing.**
 
-[![CI](https://github.com/ritojoao/mcp-elasticache-ops/actions/workflows/ci.yml/badge.svg)](https://github.com/ritojoao/mcp-elasticache-ops/actions/workflows/ci.yml)
+[![CI](https://github.com/ritojoao/elasticache-ops-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/ritojoao/elasticache-ops-mcp/actions/workflows/ci.yml)
 [![PyPI](https://img.shields.io/pypi/v/elasticache-ops-mcp)](https://pypi.org/project/elasticache-ops-mcp/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-blue)
@@ -326,7 +326,7 @@ Claude Desktop / Claude Code:
   "mcpServers": {
     "elasticache-ops": {
       "command": "uv",
-      "args": ["--directory", "/path/to/mcp-elasticache-ops", "run", "elasticache-ops-mcp"],
+      "args": ["--directory", "/path/to/elasticache-ops-mcp", "run", "elasticache-ops-mcp"],
       "env": {
         "ELASTICACHE_HOST": "my-rg.xxxxxx.ng.0001.use1.cache.amazonaws.com",
         "ELASTICACHE_TLS": "true",

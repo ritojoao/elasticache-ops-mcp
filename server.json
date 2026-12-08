@@ -4,7 +4,7 @@
   "title": "ElastiCache Ops (read-only)",
   "description": "Read-only MCP server for Amazon ElastiCache: Valkey, Redis OSS, Memcached and AWS control plane",
   "repository": {
-    "url": "https://github.com/ritojoao/mcp-elasticache-ops",
+    "url": "https://github.com/ritojoao/elasticache-ops-mcp",
     "source": "github"
   },
   "version": "0.4.0",

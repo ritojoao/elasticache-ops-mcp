@@ -2,7 +2,7 @@ name: publish
 
 # Publishes to PyPI with Trusted Publishing (OIDC, no token stored).
 # One-time setup on pypi.org: add a pending publisher for project "elasticache-ops-mcp",
-# owner "ritojoao", repo "mcp-elasticache-ops", workflow "publish.yml", environment "pypi".
+# owner "ritojoao", repo "elasticache-ops-mcp", workflow "publish.yml", environment "pypi".
 
 on:
   release:

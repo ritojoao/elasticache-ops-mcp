@@ -28,7 +28,7 @@ non-loopback refusal).
 ## Reporting a vulnerability
 
 Use GitHub private vulnerability reporting:
-<https://github.com/ritojoao/mcp-elasticache-ops/security/advisories/new>.
+<https://github.com/ritojoao/elasticache-ops-mcp/security/advisories/new>.
 Please do not file public issues for bypasses of the read-only guard. Expect an acknowledgement within a few days.
 
 ## Supported versions
