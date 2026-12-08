@@ -20,7 +20,7 @@ connected, which keys are big or hot, what did AWS do to the cluster.*
 
 ## Why
 
-- **Safe by construction.** Every Redis command passes an allowlist of 53 read-only commands. `SET`, `DEL`,
+- **Safe by construction.** Every Redis command passes an allowlist of 54 read-only commands. `SET`, `DEL`,
   `FLUSHALL`, `CONFIG SET`, `EVAL` and even `GET` are refused before they reach the network. Key values are never
   read. The AWS side only calls `Describe*`, `List*` and `GetMetricData`. Tests fail if this ever drifts.
 - **Built for incidents.** `node_triage` and `aws_triage` return a worst-first list of findings in one call, so the
@@ -77,6 +77,8 @@ Audit the security posture of my replication groups: encryption, auth, subnet gr
 
 ## What it looks like
 
+An illustrative exchange: the shape of the answer is real, the cluster, times and numbers are made up.
+
 > **You:** orders-prod is slow since 14:00. What is going on?
 >
 > **Assistant:** (calls `aws_triage`, `node_triage`, `node_commandstats`) Evictions started at 14:02 on shard 2
@@ -129,8 +131,7 @@ Claude Desktop / Claude Code:
 }
 ```
 
-Give the AWS profile only `elasticache:Describe*` and `cloudwatch:GetMetricData` (see
-[Minimal IAM policy](#minimal-iam-policy)). Full options are in [Configuration](#configuration).
+Give the AWS profile only the read-only actions in the [Minimal IAM policy](#minimal-iam-policy). Full options are in [Configuration](#configuration).
 
 Inspired by the scope of [call518/MCP-PostgreSQL-Ops](https://github.com/call518/MCP-PostgreSQL-Ops),
 written from scratch for ElastiCache.
@@ -148,7 +149,7 @@ the finding thresholds, is in [docs/tools.md](docs/tools.md).
 
 ## On-call runbooks (MCP prompts)
 
-Five step-by-step playbooks (CPU, evictions, replication lag, connection storm, failover and restore readiness) are in [docs/runbooks.md](docs/runbooks.md).
+Eight step-by-step playbooks (CPU, evictions, replication lag, connection storm, failover and restore readiness, scaling, snapshot fork latency, large payload or tail latency) are in [docs/runbooks.md](docs/runbooks.md).
 
 Four prompts (not tools, the read-only tool count is unchanged) return a step-by-step runbook that chains the tools
 and says what to conclude from each. Each takes `replication_group_id`.
@@ -219,8 +220,8 @@ and `node_memory` emit:
   for the whole cluster, or `node_cluster_nodes` / `node_cluster_health` for topology and a fan-out `INFO`.
   Fan-out clients are built by `connection.build_client` and are `SafeRedis` too; a test fails if any module
   creates a bare `redis.Redis`. Arguments of `MEMORY USAGE`, `SCAN`, `CLIENT LIST`, `OBJECT` and `ACL LOG` are validated.
-- Control plane only calls `Describe*` / `List*` / `GetMetricData`. Give it an IAM policy with
-  `elasticache:Describe*` and `cloudwatch:GetMetricData` only.
+- Control plane only calls `Describe*` / `List*` / `GetMetricData`. Give it only the actions in the
+  [Minimal IAM policy](#minimal-iam-policy).
 - Passwords / AUTH tokens come from the environment or a file and are never returned by tools.
 
 ### Allowlist
@@ -372,7 +373,7 @@ claude mcp add --transport http elasticache-ops https://ops-host.example/mcp \
 
 ```bash
 uv run pytest -q                 # unit tests; control plane uses moto + botocore Stubber, never real AWS
-uv run pytest -q --cov=mcp_elasticache_ops   # 80% coverage gate (about 93% without a live server)
+uv run pytest -q --cov=mcp_elasticache_ops   # 93% coverage gate (96% measured on 2026-12-08, no live server)
 scripts/integration.sh           # starts valkey/valkey:8-alpine (--rm, removed on exit) and runs everything
 IMAGE=redis:7-alpine scripts/integration.sh
 scripts/integration.ps1          # Windows: disk gate (>= 5G free), cluster up, `pytest -m integration`, then `down -v`, `image prune -f`, fstrim
