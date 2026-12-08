@@ -1,11 +1,11 @@
-# mcp-elasticache-ops
+# elasticache-ops-mcp
 
-<!-- mcp-name: io.github.ritojoao/mcp-elasticache-ops -->
+<!-- mcp-name: io.github.ritojoao/elasticache-ops-mcp -->
 
 **Ask your AI assistant why your ElastiCache is slow. It can look at everything and change nothing.**
 
 [![CI](https://github.com/ritojoao/mcp-elasticache-ops/actions/workflows/ci.yml/badge.svg)](https://github.com/ritojoao/mcp-elasticache-ops/actions/workflows/ci.yml)
-[![PyPI](https://img.shields.io/pypi/v/mcp-elasticache-ops)](https://pypi.org/project/mcp-elasticache-ops/)
+[![PyPI](https://img.shields.io/pypi/v/elasticache-ops-mcp)](https://pypi.org/project/elasticache-ops-mcp/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-blue)
 ![MCP](https://img.shields.io/badge/MCP-server-8A2BE2)
@@ -41,7 +41,7 @@ can also run `FLUSHALL`.
 **With:** you ask one question. The assistant calls the right read-only tools, correlates Redis and AWS, and answers
 with evidence. Nothing it can call is able to write.
 
-| | Write-capable Redis MCP servers | mcp-elasticache-ops |
+| | Write-capable Redis MCP servers | elasticache-ops-mcp |
 |---|---|---|
 | Can the model delete or overwrite keys | Yes | No, refused before the network |
 | Reads key values | Often | Never |
@@ -106,8 +106,8 @@ skips only the hostname match. Run `node_connectivity` first: it tells DNS, TCP,
 ## Quick start
 
 ```bash
-uvx mcp-elasticache-ops            # latest release from PyPI
-uvx mcp-elasticache-ops@0.4.0      # or pin a version
+uvx elasticache-ops-mcp            # latest release from PyPI
+uvx elasticache-ops-mcp@0.4.0      # or pin a version
 ```
 
 Claude Desktop / Claude Code:
@@ -117,7 +117,7 @@ Claude Desktop / Claude Code:
   "mcpServers": {
     "elasticache-ops": {
       "command": "uvx",
-      "args": ["mcp-elasticache-ops"],
+      "args": ["elasticache-ops-mcp"],
       "env": {
         "ELASTICACHE_HOST": "my-rg.xxxxxx.ng.0001.use1.cache.amazonaws.com",
         "ELASTICACHE_TLS": "true",
@@ -315,8 +315,8 @@ the parameter group. Hot keys need an `*-lfu` `maxmemory-policy`.
 
 ```bash
 uv sync
-uv run mcp-elasticache-ops                         # stdio
-uv run mcp-elasticache-ops --transport http --port 8000
+uv run elasticache-ops-mcp                         # stdio
+uv run elasticache-ops-mcp --transport http --port 8000
 ```
 
 Claude Desktop / Claude Code:
@@ -326,7 +326,7 @@ Claude Desktop / Claude Code:
   "mcpServers": {
     "elasticache-ops": {
       "command": "uv",
-      "args": ["--directory", "/path/to/mcp-elasticache-ops", "run", "mcp-elasticache-ops"],
+      "args": ["--directory", "/path/to/mcp-elasticache-ops", "run", "elasticache-ops-mcp"],
       "env": {
         "ELASTICACHE_HOST": "my-rg.xxxxxx.ng.0001.use1.cache.amazonaws.com",
         "ELASTICACHE_TLS": "true",
@@ -355,7 +355,7 @@ every tool, and the `aws_*` tools run with the server's AWS credentials. So:
 
 ```bash
 export MCP_AUTH_TOKEN=$(openssl rand -hex 32)
-uv run mcp-elasticache-ops --transport http --host 0.0.0.0 --port 8000
+uv run elasticache-ops-mcp --transport http --host 0.0.0.0 --port 8000
 ```
 
 The token is one shared secret (at least 16 characters, compared in constant time), not per-user auth. Put TLS in

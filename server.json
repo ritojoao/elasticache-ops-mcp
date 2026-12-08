@@ -1,6 +1,6 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
-  "name": "io.github.ritojoao/mcp-elasticache-ops",
+  "name": "io.github.ritojoao/elasticache-ops-mcp",
   "title": "ElastiCache Ops (read-only)",
   "description": "Read-only MCP server for Amazon ElastiCache: Valkey, Redis OSS, Memcached and AWS control plane",
   "repository": {
@@ -12,7 +12,7 @@
     {
       "registryType": "pypi",
       "registryBaseUrl": "https://pypi.org",
-      "identifier": "mcp-elasticache-ops",
+      "identifier": "elasticache-ops-mcp",
       "version": "0.4.0",
       "runtimeHint": "uvx",
       "transport": {
