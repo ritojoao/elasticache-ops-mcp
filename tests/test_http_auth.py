@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import secrets
 import socket
 import subprocess
 import sys
@@ -18,7 +19,7 @@ from mcp_elasticache_ops import server
 from mcp_elasticache_ops.config import ConfigError, http_allowed_hosts, http_auth_token
 from mcp_elasticache_ops.http_auth import StaticBearerToken, is_loopback
 
-TOKEN = "0123456789abcdef0123456789abcdef"
+TOKEN = secrets.token_hex(16)  # generated per run: no fixed token-shaped literal in the repo
 
 
 @pytest.fixture(autouse=True)
@@ -103,7 +104,7 @@ def test_weak_token_is_rejected(monkeypatch, bad):
 async def test_verifier_accepts_only_the_token():
     v = StaticBearerToken(TOKEN)
     assert (await v.verify_token(TOKEN)) is not None
-    assert (await v.verify_token(TOKEN[:-1] + "0")) is None
+    assert (await v.verify_token(TOKEN[:-1] + ("1" if TOKEN[-1] == "0" else "0"))) is None
     assert (await v.verify_token("")) is None
 
 

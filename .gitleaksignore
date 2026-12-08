@@ -1,0 +1,3 @@
+# Test-only token literal (32 hex chars) in an earlier commit of the 0.4.0 branch; never a real credential.
+# tests/test_http_auth.py now generates the token per run.
+31ec294f2596e59184d968bb638d06d55bea7b14:tests/test_http_auth.py:generic-api-key:21
