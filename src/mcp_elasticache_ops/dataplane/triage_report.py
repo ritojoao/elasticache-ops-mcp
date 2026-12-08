@@ -19,6 +19,7 @@ from ._core import (
     _num,
     _safe,
     _sorted_findings,
+    _try,
 )
 from .acl_pubsub import (
     pubsub_report,
@@ -205,6 +206,17 @@ def _triage_doctor(d: dict) -> tuple[dict, list[dict]]:
     return summary, list(d["findings"])
 
 
+def _cannot_connect(exc: Exception) -> bool:
+    """True when ``exc`` means the node could not be reached at all, so every further command would fail the same way.
+
+    A refused, reset or unresolvable connection, or a timeout while connecting. A timeout while reading a reply
+    is not: that is one slow command on a node that is up.
+    """
+    if isinstance(exc, redis.exceptions.TimeoutError):
+        return "connecting" in str(exc).lower()
+    return isinstance(exc, redis.exceptions.ConnectionError)
+
+
 def triage(
     r: redis.Redis, client_factory: Callable[[str, int], redis.Redis] | None = None, serverless: bool = False
 ) -> dict:
@@ -215,6 +227,9 @@ def triage(
     section functions (no extra Redis commands). A section that fails becomes ``unavailable`` and the
     result ``partial``; findings from every section are merged, severity-sorted and capped at
     ``TRIAGE_MAX_FINDINGS``. On Serverless an unavailable section is an info finding, not a warning.
+    When the node cannot be reached at all (no section has answered), the first failing section says so and the
+    rest are reported unavailable without being tried, so an unreachable endpoint costs one connection attempt,
+    not one per section.
     """
     plan: list[tuple[str, Callable[[], Any], Callable[[Any], tuple[dict, list[dict]]]]] = [
         ("health", lambda: health_summary(r, serverless), _triage_health),
@@ -228,8 +243,20 @@ def triage(
     ]
     sections: dict[str, dict] = {}
     findings: list[dict] = []
+    unreachable: str | None = None
+    answered = False  # a node that answered once and then dropped a connection may still answer the next one
     for name, fetch, summarize in plan:
-        data, err = _safe(fetch)
+        err: str | None
+        if unreachable:
+            data, err = None, f"not tried, the node could not be reached while connecting ({unreachable})"
+        else:
+            try:
+                data, err = _try(fetch)
+            except Exception as exc:
+                data, err = None, f"{type(exc).__name__}: {exc}"
+                if not answered and _cannot_connect(exc):
+                    unreachable = err
+        answered = answered or data is not None
         if data is None:
             summary: dict[str, Any] = {"status": "unavailable", "error": err}
             section_findings: list[dict] = []
