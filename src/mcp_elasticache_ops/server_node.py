@@ -331,11 +331,19 @@ def memcached_stats(
 ) -> dict:
     """Memcached summary (hit ratio, memory, evictions, connections) or a raw
     `stats <group>` output. Uses MEMCACHED_HOST/MEMCACHED_PORT."""
-    cfg = server._memcached_target()
+    try:
+        cfg = server._memcached_target()
+    except ValueError as exc:
+        return server.memcached.error_result(
+            "MemcachedNotConfigured", str(exc), "Set MEMCACHED_HOST (and MEMCACHED_PORT) to the node to query."
+        )
     host = cfg.host or ""  # server._memcached_target already rejected an empty host
-    if group:
-        return {"group": group, "stats": server.memcached.stats(host, cfg.port, group, cfg.timeout)}
-    return server.memcached.summary(host, cfg.port, cfg.timeout)
+    try:
+        if group:
+            return {"group": group, "stats": server.memcached.stats(host, cfg.port, group, cfg.timeout)}
+        return server.memcached.summary(host, cfg.port, cfg.timeout)
+    except (RuntimeError, ValueError) as exc:  # the node's own ERROR/SERVER_ERROR reply, or an unparsable one
+        return server.memcached.error_result(type(exc).__name__, str(exc), server.memcached.NODE_HINT)
 
 
 @server.read_tool
