@@ -17,6 +17,7 @@ from ._core import (
     _num,
     _s,
     _try,
+    command_support_note,
 )
 
 DEFAULT_SAMPLE_SECONDS = 10.0
@@ -394,8 +395,14 @@ def keyspace_sample(
     keys: list[str] = []
     cursor = 0
     reply_cut = False  # a SCAN batch cut by limit_reply means keys were lost: the report says so
+    scan_note: str | None = None  # SCAN refused by the ACL: report an empty, partial sample instead of failing
     while True:
-        cursor, batch = r.scan(cursor=cursor, match=match, count=scan_count)
+        try:
+            cursor, batch = r.scan(cursor=cursor, match=match, count=scan_count)
+        except redis.exceptions.NoPermissionError as exc:
+            scan_note = command_support_note("SCAN", None, str(exc))
+            partial_reason = scan_note
+            break
         reply_cut = reply_cut or reply_truncation(batch) is not None
         keys.extend(k.decode() if isinstance(k, bytes) else k for k in batch)
         if cursor == 0 or len(keys) >= sample_size:
@@ -448,7 +455,14 @@ def keyspace_sample(
     no_ttl = sum(1 for row in rows if row["ttl_ms"] == -1)
     top = max(1, int(top))
     partial = partial_reason is not None
-    dbsize = r.dbsize()
+    if scan_note:  # DBSIZE may be denied too: the INFO keyspace section (already read) holds the real key counts
+        dbsize = sum(
+            int(_num(v.get("keys")))
+            for k, v in mem_info.items()
+            if re.fullmatch(r"db\d+", str(k)) and isinstance(v, dict)
+        )
+    else:
+        dbsize = r.dbsize()
     maxmemory = _num(mem_info.get("maxmemory"))
     usage = round(_num(mem_info.get("used_memory")) / maxmemory, 4) if maxmemory else None
     prefix_report = _prefix_report(_prefix_entries(rows, dbsize), top_prefixes, policy, usage)
@@ -488,6 +502,8 @@ def keyspace_sample(
             (x for x in rows if x["type"] != "string"), key=lambda x: x["length"] or 0, reverse=True
         )[:top],
     }
+    if scan_note:
+        result["notes"] = [scan_note]
     if not result["complete_scan"] and dbsize and rows:
         result["sampling_note"] = (
             f"sampled {len(rows)} of {dbsize} keys ({100 * len(rows) / dbsize:.0f}%): rare big keys can be missed. "

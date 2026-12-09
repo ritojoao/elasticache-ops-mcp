@@ -17,6 +17,7 @@ from ._core import (
     _num,
     _sorted_findings,
     _try,
+    command_support_note,
 )
 
 CLIENT_SUMMARY_TOP = 10
@@ -77,7 +78,23 @@ def client_summary(
     ``clients`` is an already fetched CLIENT LIST (node_doctor reads it once)."""
     top = max(1, min(int(top), CLIENT_SUMMARY_MAX_TOP))
     if clients is None:
-        clients = r.client_list()
+        try:
+            clients = r.client_list()
+        except redis.exceptions.NoPermissionError as exc:  # ACL user without CLIENT LIST: degrade like node_slowlog
+            return {
+                "findings": [],
+                "total": None,
+                "maxclients": None,
+                "used_pct": None,
+                "distinct_ips": 0,
+                "top_ips": [],
+                "by_name": [],
+                "by_user": [],
+                "by_flag": {},
+                "idle_over_1h": {"total": 0, "top_ips": []},
+                "big_buffers": {"threshold_bytes": CLIENT_BIG_BUFFER_BYTES, "total": 0, "clients": []},
+                "notes": [command_support_note("CLIENT LIST", None, str(exc))],
+            }
     by_ip: dict[str, int] = {}
     by_name: dict[str, int] = {}
     by_user: dict[str, int] = {}
