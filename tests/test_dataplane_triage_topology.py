@@ -523,6 +523,19 @@ def test_cluster_shards_check_flags_a_shard_without_replica_once():
     assert shards[1]["replicas"] == []
 
 
+def test_cluster_shards_check_ignores_missing_replica_on_a_primary_without_slots():
+    full = _shards_entry([0, 16383], ("10.0.0.1", "master", 10, "online"), ("10.0.0.2", "replica", 10, "online"))
+    empty = _shards_entry([], ("10.0.0.3", "master", 10, "online"))
+    findings, shards = dataplane.cluster_shards_check([full, empty])
+    assert not [f for f in findings if f["category"] in ("no-replica", "no-healthy-replica")]
+    assert shards[1]["slot_count"] == 0
+
+    half = _shards_entry([0, 8191], ("10.0.0.1", "master", 10, "online"), ("10.0.0.2", "replica", 10, "online"))
+    lone = _shards_entry([8192, 16383], ("10.0.0.3", "master", 10, "online"))
+    findings, _ = dataplane.cluster_shards_check([half, lone])
+    assert [f["node"] for f in findings if f["category"] == "no-replica"] == ["10.0.0.3:6379"]
+
+
 def test_cluster_shards_check_dedupes_a_node_already_flagged_fail():
     text = _cluster_text(
         _node(ID_A, "10.0.0.1:6379", "myself,master", slots="0-16383"),
