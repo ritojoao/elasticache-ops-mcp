@@ -543,6 +543,8 @@ class _BlockedHelpers:
 
 
 class SafePipeline(_BlockedHelpers, Pipeline):
+    _owner: SafeRedis | None = None  # the client that made this pipeline; it applies the first-call fixes
+
     def execute_command(self, *args, **kwargs):
         check(args)
         return super().execute_command(*args, **kwargs)
@@ -561,8 +563,16 @@ class SafePipeline(_BlockedHelpers, Pipeline):
     def execute(self, raise_on_error: bool = True):
         for args, _ in self.command_stack:
             check(args)  # refuse before any connection is opened
-        # Pipelined replies get the same size guard as single commands, so no consumer can bypass it.
-        return [limit_reply(item) for item in super().execute(raise_on_error)]
+        stack = list(self.command_stack)  # execute() empties it, and a retry needs the same commands
+        for attempt in range(2):
+            try:
+                # Pipelined replies get the same size guard as single commands, so no consumer can bypass it.
+                return [limit_reply(item) for item in super().execute(raise_on_error)]
+            except redis.exceptions.ResponseError as exc:
+                owner = self._owner
+                if attempt or owner is None or not owner._recover_first_call(exc):
+                    raise
+                self.command_stack = list(stack)
 
     def _execute_pipeline(self, connection, commands, raise_on_error):
         for args, _ in commands:
@@ -594,14 +604,19 @@ class SafeRedis(_BlockedHelpers, redis.Redis):
         for _ in range(2):
             try:
                 return limit_reply(super().execute_command(*args, **options))
-            except redis.exceptions.NoPermissionError as exc:
-                if not self._drop_client_name(exc):
-                    raise
             except redis.exceptions.ResponseError as exc:
-                if not self._hello_unsupported(exc):
+                if not self._recover_first_call(exc):
                     raise
-                self._use_resp2()
         return limit_reply(super().execute_command(*args, **options))
+
+    def _recover_first_call(self, exc: Exception) -> bool:
+        """Apply the fix for a first-command handshake failure; True when the call is worth retrying."""
+        if isinstance(exc, redis.exceptions.NoPermissionError):
+            return self._drop_client_name(exc)
+        if not self._hello_unsupported(exc):
+            return False
+        self._use_resp2()
+        return True
 
     @staticmethod
     def _hello_unsupported(exc: Exception) -> bool:
@@ -641,4 +656,6 @@ class SafeRedis(_BlockedHelpers, redis.Redis):
     def pipeline(self, transaction: bool = False, shard_hint=None) -> SafePipeline:
         if transaction:
             raise ReadOnlyViolation("MULTI/EXEC transactions are not allowed")
-        return SafePipeline(self.connection_pool, self.response_callbacks, False, shard_hint)
+        pipe = SafePipeline(self.connection_pool, self.response_callbacks, False, shard_hint)
+        pipe._owner = self
+        return pipe

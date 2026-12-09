@@ -270,3 +270,30 @@ def test_a_user_that_cannot_set_the_client_name_is_still_diagnosed(redis_url, sa
         client.close()
         admin.acl_deluser("mcp_noname")
         admin.close()
+
+
+def test_a_pipeline_is_a_safe_first_call_on_a_fresh_client(redis_url):
+    """The pipeline gets the same one-time handshake recovery as a single command (Redis 5 has no HELLO)."""
+    client = SafeRedis.from_url(redis_url, client_name="mcp-elasticache-ops")
+    try:
+        pipe = client.pipeline()
+        pipe.type("pipeline-first-call")
+        pipe.dbsize()
+        assert pipe.execute() == [b"none", client.dbsize()]
+    finally:
+        client.close()
+
+
+def test_a_pipeline_is_a_safe_first_call_for_a_user_that_cannot_set_the_client_name(redis_url, safe):
+    _require(safe, "ACL SETUSER", engine=None, minimum=(6, 0))
+    admin = redis.Redis.from_url(redis_url, decode_responses=True)
+    admin.acl_setuser("mcp_noname_pipe", enabled=True, passwords=["+pw"], keys=["*"], commands=["-@all", "+type"])
+    client = SafeRedis.from_url(redis_url, username="mcp_noname_pipe", password="pw", client_name="mcp-elasticache-ops")
+    try:
+        pipe = client.pipeline()
+        pipe.type("pipeline-first-call")
+        assert pipe.execute() == [b"none"]
+    finally:
+        client.close()
+        admin.acl_deluser("mcp_noname_pipe")
+        admin.close()
