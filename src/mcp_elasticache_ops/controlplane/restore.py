@@ -282,7 +282,10 @@ def backup_audit_findings(
             fresh = [
                 v
                 for v in mine
-                if v["automatic"] and v["status"] == "available" and (v["age_hours"] or 1e9) <= stale_hours
+                if v["automatic"]
+                and v["status"] == "available"
+                and v["age_hours"] is not None
+                and v["age_hours"] <= stale_hours
             ]
             if not fresh:
                 autos = [v["age_hours"] for v in mine if v["automatic"] and v["age_hours"] is not None]

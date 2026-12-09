@@ -168,3 +168,7 @@ def test_pagination_is_followed_for_snapshots():
         out = cp.backup_audit()
         stub.assert_no_pending_responses()
     assert out["snapshots_checked"] == 2 and _cats(out) == [("orphan", "ghost")]
+
+
+def test_snapshot_taken_seconds_ago_is_fresh_not_stale():
+    assert _run([_group("rg")], [_snap("a", "rg", 0)])["findings"] == []
