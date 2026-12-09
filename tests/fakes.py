@@ -204,7 +204,14 @@ AUDIT_AWS_RESPONSES: dict[str, dict[str, Any]] = {
         ]
     },
     "DescribeServerlessCaches": {
-        "ServerlessCaches": [{"ServerlessCacheName": "audit-sc", "Status": "available", "Engine": "valkey"}]
+        "ServerlessCaches": [
+            {
+                "ServerlessCacheName": "audit-sc",
+                "Status": "available",
+                "Engine": "valkey",
+                "ARN": "arn:aws:elasticache:us-east-1:123456789012:serverlesscache:audit-sc",
+            }
+        ]
     },
     "GetMetricData": {"MetricDataResults": []},
 }
