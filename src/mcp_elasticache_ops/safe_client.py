@@ -590,12 +590,17 @@ class SafeRedis(_BlockedHelpers, redis.Redis):
 
     def execute_command(self, *args, **options):
         check(args)
-        try:
-            return limit_reply(super().execute_command(*args, **options))
-        except redis.exceptions.ResponseError as exc:
-            if not self._hello_unsupported(exc):
-                raise
-        self._use_resp2()
+        # Two engine quirks can fail the first command of a new connection; each is fixed once, then retried.
+        for _ in range(2):
+            try:
+                return limit_reply(super().execute_command(*args, **options))
+            except redis.exceptions.NoPermissionError as exc:
+                if not self._drop_client_name(exc):
+                    raise
+            except redis.exceptions.ResponseError as exc:
+                if not self._hello_unsupported(exc):
+                    raise
+                self._use_resp2()
         return limit_reply(super().execute_command(*args, **options))
 
     @staticmethod
@@ -616,6 +621,22 @@ class SafeRedis(_BlockedHelpers, redis.Redis):
         self.response_callbacks.update(
             get_response_callbacks(user_protocol=2, legacy_responses=kwargs.get("legacy_responses", True))
         )
+
+    def _drop_client_name(self, exc: Exception) -> bool:
+        """Give up the connection name when the user may not run CLIENT SETNAME; True when that can fix the error.
+
+        redis-py sends CLIENT SETNAME on every new connection. A read-only RBAC user without it would fail its
+        first command, though INFO, SLOWLOG and the rest are allowed. The name is only a label in CLIENT LIST.
+        """
+        kwargs = self.connection_pool.connection_kwargs
+        text = str(exc).lower()
+        # Redis 7+ names the subcommand; Redis 6 says only "the 'client' command or its subcommand".
+        if kwargs.get("client_name") is None or not ("client|setname" in text or "'client' command" in text):
+            return False
+        kwargs["client_name"] = None
+        self.connection_pool.disconnect()
+        self.connection_pool.reset()  # pooled connection objects keep the name they were built with
+        return True
 
     def pipeline(self, transaction: bool = False, shard_hint=None) -> SafePipeline:
         if transaction:
