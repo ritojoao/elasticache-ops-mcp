@@ -571,3 +571,21 @@ def test_connectivity_plaintext_probe_uses_a_short_timeout(monkeypatch):
     monkeypatch.setattr(socket, "create_connection", spy)
     connection.diagnose_connectivity(_cfg(tls=False, socket_timeout=10.0))
     assert connection.PLAINTEXT_PROBE_SECONDS in seen
+
+
+@pytest.mark.parametrize("kind", ["missing", "directory", "not_utf8"])
+def test_unreadable_password_file_raises_config_error(monkeypatch, tmp_path, kind):
+    if kind == "missing":
+        path = tmp_path / "nope" / "pw"
+    elif kind == "directory":
+        path = tmp_path
+    else:
+        path = tmp_path / "pw"
+        path.write_bytes(b"s3cret\xff\xfe")
+    monkeypatch.setenv("ELASTICACHE_PASSWORD_FILE", str(path))
+    with pytest.raises(ConfigError) as err:
+        DataPlaneConfig.from_env()
+    message = str(err.value)
+    assert "ELASTICACHE_PASSWORD_FILE" in message
+    assert str(path) in message
+    assert "s3cret" not in message
