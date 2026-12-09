@@ -4,7 +4,11 @@ from __future__ import annotations
 
 import datetime as dt
 
-from mcp_elasticache_ops.controlplane.triage_events import _failover_findings
+import pytest
+
+from mcp_elasticache_ops.controlplane import triage, triage_events
+from mcp_elasticache_ops.controlplane.triage_events import METRIC_PERIOD_SECONDS, _failover_findings
+from tests.test_controlplane_findings import Fake, metric_result, plane, rg
 
 NOW = dt.datetime(2026, 11, 12, 12, 0, tzinfo=dt.UTC)
 MSG = "Failover from primary node rg1-001 to replica node rg1-002 completed"
@@ -72,3 +76,31 @@ def test_event_bucket_is_not_used_as_baseline():
     series = _series("CurrConnections", [60], [10.0])
     msg = _run(_event(57), series)
     assert "no ReplicationLag or CurrConnections impact visible" in msg
+
+
+def _periods(call) -> set[int]:
+    ec = Fake(
+        {
+            "describe_replication_groups": {"ReplicationGroups": [rg()]},
+            "describe_serverless_caches": {
+                "ServerlessCaches": [{"ServerlessCacheName": "sc", "Status": "available", "Engine": "valkey"}]
+            },
+        }
+    )
+    cw = Fake({"get_metric_data": metric_result({})})
+    call(plane(ec, cw))
+    queries = [q for name, kw in cw.calls if name == "get_metric_data" for q in kw["MetricDataQueries"]]
+    assert queries
+    return {q["MetricStat"]["Period"] for q in queries}
+
+
+@pytest.mark.parametrize("tool", ["triage", "serverless_triage"])
+def test_triage_metric_period_is_the_failover_bucket_period(tool, monkeypatch):
+    def call(cp):
+        return getattr(cp, tool)("prod" if tool == "triage" else "sc")
+
+    assert _periods(call) == {METRIC_PERIOD_SECONDS}
+    # Call sites read the constant at call time, so changing it moves the query and the bucket together.
+    monkeypatch.setattr(triage, "METRIC_PERIOD_SECONDS", 600)
+    monkeypatch.setattr(triage_events, "METRIC_PERIOD_SECONDS", 600)
+    assert _periods(call) == {600}

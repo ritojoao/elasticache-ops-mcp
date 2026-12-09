@@ -50,6 +50,7 @@ from .triage_events import (  # noqa: F401
     CORRELATION_LAG_SECONDS,
     CORRELATION_MINUTES,
     MAX_CORRELATED_EVENTS,
+    METRIC_PERIOD_SECONDS,
     TRIAGE_METRICS,
     _as_utc,
     _failover_findings,
@@ -387,7 +388,7 @@ class _TriageMixin(_SecurityMixin):
                 return text, found
 
             def limits_section() -> tuple[str, list[dict]]:
-                period = 300
+                period = METRIC_PERIOD_SECONDS
                 summary, series, found = self._collect_metrics(
                     [serverless_cache_name],
                     SERVERLESS_METRICS,
@@ -522,7 +523,7 @@ class _TriageMixin(_SecurityMixin):
                     members,
                     names,
                     TRIAGE_WINDOW_HOURS * 60,
-                    300,
+                    METRIC_PERIOD_SECONDS,
                     None,
                     False,
                     rightsizing=False,
