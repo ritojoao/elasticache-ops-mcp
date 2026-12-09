@@ -18,6 +18,17 @@ CONFIG_CLUSTER_COMMAND = "config get cluster"  # read-only auto-discovery listin
 ALLOWED_COMMANDS = {f"stats {g}".strip() for g in ALLOWED_STAT_GROUPS} | {"version", CONFIG_CLUSTER_COMMAND}
 
 
+def error_result(error: str, message: str, hint: str, **extra) -> dict:
+    """The one error shape every memcached tool returns on failure: top-level ``error``, ``message`` and ``hint``."""
+    return {"error": error, "message": message, "hint": hint, **extra}
+
+
+NODE_HINT = (
+    "Check MEMCACHED_HOST/MEMCACHED_PORT (or MEMCACHED_NODES), that the node is reachable from this host "
+    "(security group, routing), and raise MEMCACHED_TIMEOUT if it answers slowly."
+)
+
+
 def _query(host: str, port: int, command: str, timeout: float) -> list[str]:
     if command not in ALLOWED_COMMANDS:  # defence in depth: nothing but stats/version ever reaches the socket
         raise ValueError(f"memcached command not allowed: {command!r}")
@@ -398,7 +409,14 @@ def cluster_stats(
     and makes the result ``partial``; it never fails the call.
     """
     if not nodes:
-        return {"status": "error", "message": "no memcached nodes configured (set MEMCACHED_NODES=host:port,...)"}
+        return {
+            "status": "error",
+            **error_result(
+                "MemcachedNotConfigured",
+                "no memcached nodes configured (set MEMCACHED_NODES=host:port,...)",
+                "Set MEMCACHED_NODES to a comma-separated host:port list of the cluster's node endpoints.",
+            ),
+        }
     order = [f"{h}:{p}" for h, p in nodes]
     reports: dict[str, dict] = {}
     pool = ThreadPoolExecutor(max_workers=max(1, min(max_workers, len(nodes))))
@@ -419,6 +437,7 @@ def cluster_stats(
     hits_known = [n["get_hit_ratio"] for n in good if n["get_hit_ratio"] is not None]
     return {
         "status": "ok" if len(good) == len(views) else ("partial" if good else "error"),
+        **({} if good else _all_down(views)),
         "nodes_total": len(views),
         "nodes_ok": len(good),
         "findings": findings or [_finding("info", "no issues detected by basic thresholds")],
@@ -434,6 +453,15 @@ def cluster_stats(
 
 
 # ------------------------------------------------------------------ auto-discovery check
+
+
+def _all_down(views: list[dict]) -> dict:
+    first = next(n for n in views if n.get("error"))
+    return error_result(
+        "AllNodesUnreachable",
+        f"none of {len(views)} memcached node(s) answered; first failure on {first['node']}: {first['error']}",
+        NODE_HINT,
+    )
 
 
 def parse_config_cluster(lines: list[str]) -> dict:
@@ -532,6 +560,11 @@ def discovery_report(cluster: dict, host: str | None = None, port: int | None = 
     if not host:
         return {
             "status": "error",
+            **error_result(
+                "MemcachedNotConfigured",
+                "cluster has no configuration endpoint and MEMCACHED_HOST is not set",
+                "Set MEMCACHED_HOST (and MEMCACHED_PORT) to a node or configuration endpoint of the cluster.",
+            ),
             "findings": [_finding("warning", "cluster has no configuration endpoint and MEMCACHED_HOST is not set")],
         }
     try:
@@ -539,6 +572,11 @@ def discovery_report(cluster: dict, host: str | None = None, port: int | None = 
     except (OSError, RuntimeError, ValueError) as exc:
         return {
             "status": "error",
+            **error_result(
+                type(exc).__name__,
+                f"could not read discovery config from {host}:{port}: {exc}",
+                NODE_HINT,
+            ),
             "endpoint": f"{host}:{port}",
             "findings": [
                 _finding("warning", f"could not read discovery config from {host}:{port}: {type(exc).__name__}: {exc}")

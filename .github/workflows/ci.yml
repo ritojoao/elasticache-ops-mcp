@@ -55,6 +55,7 @@ jobs:
           uv build
           uv run --no-project --isolated --with dist/*.whl python -I -c 'import mcp_elasticache_ops'
           uv run --no-project --isolated --with dist/*.whl python -I -m mcp_elasticache_ops --help
+          uv run --no-project --isolated --with dist/*.whl elasticache-ops-mcp --help
           uv run --no-project --isolated --with dist/*.whl mcp-elasticache-ops --help
       - name: Artifact contents (no .env, .coverage, .lotes, keys; py.typed shipped)
         run: bash scripts/check-artifacts.sh
@@ -94,6 +95,37 @@ jobs:
         run: uv run python -I scripts/check-pass-floor.py junit.xml
       - name: Skip count is not above the recorded ceiling (tests/skip_budget.txt)
         run: uv run python -I scripts/check-skip-budget.py junit.xml
+
+  latest-deps:
+    # canary: the lockfile pins dependencies, but `uvx --from git+` users resolve the newest ones.
+    # Runs weekly and on dispatch only, so a new upstream release (for example an MCP SDK major) shows up here
+    # before users hit it. A failure means "look at the new release", not "the commit is bad".
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    services:
+      redis:
+        image: valkey/valkey:8-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "valkey-cli ping"
+          --health-interval 2s --health-timeout 2s --health-retries 15
+    env:
+      REDIS_TEST_URL: redis://localhost:6379/0
+      AWS_EC2_METADATA_DISABLED: "true"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
+        with:
+          python-version: "3.13"
+      - name: Resolve the newest allowed dependencies (ignores uv.lock)
+        run: uv sync --upgrade
+      - name: Show what resolved
+        run: uv pip list | grep -iE '^(mcp|fastmcp|redis|boto3|botocore|pydantic) '
+        shell: bash
+      - run: uv run --no-sync pytest -q -rs
+      - run: uv run --no-sync mypy src
 
   cluster:
     # always on push, schedule and dispatch; on a pull request only with the `integration` label

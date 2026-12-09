@@ -1,0 +1,6 @@
+# Test-only token literal (32 hex chars) added in the 0.4.0 work; never a real credential.
+# tests/test_http_auth.py now generates the token per run.
+# Hash on main after the rebase merge of #4:
+9c81bc68c22eaf0c0753b7dcb9a961621f768ce2:tests/test_http_auth.py:generic-api-key:21
+# Same commit under its pre-merge hash, still on the improvements-0.4.0 branch:
+31ec294f2596e59184d968bb638d06d55bea7b14:tests/test_http_auth.py:generic-api-key:21

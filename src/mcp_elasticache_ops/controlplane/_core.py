@@ -17,6 +17,7 @@ from botocore.exceptions import (
     NoCredentialsError,
     NoRegionError,
 )
+from botocore.parsers import ResponseParserError
 
 from ..config import REGION_PATTERN, ControlPlaneConfig
 from ._shared import (
@@ -90,6 +91,11 @@ def botocore_hint(exc: BaseException | str) -> str:
         return (
             "Cannot reach the AWS API endpoint; check network, proxy and VPC endpoint settings and that the region "
             "name is valid, then retry."
+        )
+    if name == "ResponseParserError":
+        return (
+            "The AWS endpoint answered with something that is not an AWS API response (often a proxy page, a wrong "
+            "AWS_ENDPOINT_URL, or an emulator without this API); check the endpoint and proxy settings."
         )
     return "The AWS SDK failed before the call completed; check credentials, region and network, then retry."
 
@@ -396,6 +402,8 @@ class _CoreMixin:
         except BotoCoreError as exc:
             res = _error_result(type(exc).__name__, str(exc))
             return {**res, "hint": res.get("hint") or botocore_hint(exc)}
+        except ResponseParserError as exc:  # not a BotoCoreError: an HTML page or garbage instead of an AWS answer
+            return {"error": type(exc).__name__, "message": str(exc)[:300], "hint": botocore_hint(exc)}
 
     def _pages(self, label: str, fetch: Callable[[str | None], dict], token_key: str) -> Iterator[dict]:
         """Yield pages of a Describe*/List* call, following ``token_key`` until it ends.

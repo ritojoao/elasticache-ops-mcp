@@ -32,7 +32,7 @@ async def test_all_tools_read_only():
     async with Client(server.mcp) as c:
         tools = await c.list_tools()
     names = {t.name for t in tools}
-    assert len(tools) == 65
+    assert len(tools) == 66
     assert {
         "node_health",
         "node_info",
@@ -121,7 +121,7 @@ async def test_node_config_end_to_end(env):
 
 async def test_every_registered_tool_is_wrapped_with_the_output_cap():
     tools = await server.mcp.list_tools()
-    assert len(tools) == 65
+    assert len(tools) == 66
     unwrapped = [t.name for t in tools if not getattr(t.fn, "__capped__", False)]
     assert unwrapped == []
 
@@ -195,7 +195,11 @@ def test_tool_wrapper_rejects_invalid_limit(monkeypatch):
 def _readme_text() -> str:
     from pathlib import Path
 
-    return (Path(__file__).resolve().parent.parent / "README.md").read_text(encoding="utf-8")
+    return (
+        (Path(__file__).resolve().parent.parent / "README.md").read_text(encoding="utf-8")
+        + "\n"
+        + (Path(__file__).resolve().parent.parent / "docs" / "tools.md").read_text(encoding="utf-8")
+    )
 
 
 async def test_readme_tool_table_lists_exactly_the_registered_tools():
@@ -326,7 +330,11 @@ async def test_every_tool_has_a_short_docstring_and_readme_rows_match_registry()
     for t in tools:
         assert t.description and t.description.strip(), t.name
         assert len(t.description) < 400, f"{t.name}: description is {len(t.description)} chars"
-    readme = (Path(__file__).resolve().parent.parent / "README.md").read_text(encoding="utf-8")
+    readme = (
+        (Path(__file__).resolve().parent.parent / "README.md").read_text(encoding="utf-8")
+        + "\n"
+        + (Path(__file__).resolve().parent.parent / "docs" / "tools.md").read_text(encoding="utf-8")
+    )
     rows = re.findall(r"^\| `((?:node|aws|memcached)_[a-z_]+)` \|", readme, flags=re.M)
     assert len(rows) == len(set(rows)), "duplicate README tool rows"
     assert set(rows) == {t.name for t in tools}
@@ -342,7 +350,7 @@ async def test_oncall_prompts_are_registered_and_do_not_change_the_tool_count():
     assert {p.name for p in prompts} == RUNBOOKS
     async with Client(server.mcp) as c:
         assert {p.name for p in await c.list_prompts()} == RUNBOOKS
-        assert len(await c.list_tools()) == 65  # prompts are not tools
+        assert len(await c.list_tools()) == 66  # prompts are not tools
 
 
 @pytest.mark.parametrize("name", sorted(RUNBOOKS))
@@ -389,6 +397,7 @@ AUDIT_CALLS: list[tuple[str, dict]] = [
     ("node_commandlog", {}),
     ("node_commandstats", {}),
     ("node_latency_events", {}),
+    ("node_key_info", {"key": "audit:key"}),
     ("node_keyspace_sample", {"sample_size": 10}),
     ("node_keyspace_sample", {"sample_size": 10, "include_access": True}),
     ("node_keyspace_sample", {"sample_size": 10, "include_sizes": True, "size_threshold": 1}),

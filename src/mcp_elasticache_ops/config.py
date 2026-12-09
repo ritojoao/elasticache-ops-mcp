@@ -201,3 +201,37 @@ def memcached_nodes(raw: str | None) -> tuple[tuple[str, int], ...]:
 
 
 MAX_MEMCACHED_NODES = 64
+
+
+MIN_HTTP_TOKEN_CHARS = 16
+
+
+def http_auth_token() -> str | None:
+    """``MCP_AUTH_TOKEN`` (or ``MCP_AUTH_TOKEN_FILE``): bearer token the HTTP transport requires, if set."""
+    token = os.getenv("MCP_AUTH_TOKEN") or None
+    source = "MCP_AUTH_TOKEN"
+    token_file = os.getenv("MCP_AUTH_TOKEN_FILE")
+    if not token and token_file:
+        source = f"MCP_AUTH_TOKEN_FILE ({token_file})"
+        try:
+            token = Path(token_file).read_text(encoding="utf-8").strip()
+        except OSError as exc:
+            raise ConfigError(f"{source}: cannot read the file ({exc.strerror})") from exc
+        if not token:
+            raise ConfigError(f"{source} is empty")
+    if token is not None and (len(token) < MIN_HTTP_TOKEN_CHARS or any(c.isspace() for c in token)):
+        raise ConfigError(
+            f"{source} must hold a token of at least {MIN_HTTP_TOKEN_CHARS} characters with no whitespace "
+            "(for example the output of `openssl rand -hex 32`)"
+        )
+    return token
+
+
+def http_allowed_hosts() -> list[str]:
+    """``MCP_ALLOWED_HOSTS``: extra Host header values the http guard accepts (comma-separated, ``host`` or ``host:*``)."""
+    raw = os.getenv("MCP_ALLOWED_HOSTS", "")
+    hosts = [h.strip() for h in raw.split(",") if h.strip()]
+    for h in hosts:
+        if any(c.isspace() or c in "/@" for c in h):
+            raise ConfigError(f"MCP_ALLOWED_HOSTS entries must be host or host:port, got {h!r}")
+    return hosts

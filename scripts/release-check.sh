@@ -9,7 +9,13 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 version=$(uv run python -I -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')
-if ! grep -Eq "^## (\[?v?${version//./\.}\]?|Unreleased)" CHANGELOG.md; then
+if [ "${RELEASE_STRICT:-0}" = "1" ]; then
+  # publishing: the exact version must have its own heading
+  if ! grep -Eq "^## \[?v?${version//./\.}\]?( |$)" CHANGELOG.md; then
+    echo "CHANGELOG.md has no heading for version ${version} (RELEASE_STRICT=1)" >&2
+    exit 1
+  fi
+elif ! grep -Eq "^## (\[?v?${version//./\.}\]?|Unreleased)" CHANGELOG.md; then
   echo "CHANGELOG.md has no entry for version ${version} (and no Unreleased section)" >&2
   exit 1
 fi
@@ -23,7 +29,7 @@ from pathlib import Path
 from mcp_elasticache_ops.server import mcp
 
 registered = {t.name for t in asyncio.run(mcp.list_tools())}
-readme = Path("README.md").read_text(encoding="utf-8")
+readme = Path("README.md").read_text(encoding="utf-8") + "\n" + Path("docs/tools.md").read_text(encoding="utf-8")
 claimed = re.search(r"All (\d+) tools are annotated", readme)
 documented = set(re.findall(r"^\| `([a-z_]+)` \|", readme, flags=re.MULTILINE))
 problems = []
