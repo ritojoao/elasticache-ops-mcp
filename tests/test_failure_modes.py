@@ -368,3 +368,12 @@ def test_client_list_without_client_list_permission_returns_a_note():
 def test_client_list_other_errors_still_propagate():
     with pytest.raises(redis.exceptions.ConnectionError):
         dataplane.client_list(_NoPermRedis("client|list", redis.exceptions.ConnectionError("down")))
+
+
+def test_node_triage_without_client_list_permission_reports_the_clients_section_unavailable():
+    from tests.test_dataplane_triage_topology import _healthy_infos
+
+    out = dataplane.triage(_NoPermRedis("client|list", infos=_healthy_infos()), None)
+    assert out["status"] == "partial"
+    assert out["sections"]["clients"]["status"] == "unavailable"
+    assert any(f["section"] == "clients" and "CLIENT LIST" in f["message"] for f in out["findings"])

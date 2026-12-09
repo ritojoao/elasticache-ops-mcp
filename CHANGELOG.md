@@ -16,6 +16,9 @@ Before 1.0.0 a minor version can change behaviour; such changes are listed under
   `MCP_ALLOWED_HOSTS` admits the public host name of a reverse proxy on the same machine.
 
 ### Changed
+- `node_clients`, `node_clients_summary` and `node_keyspace_sample` return a degraded result with `notes` naming the
+  denied command, instead of raising, when the ACL user lacks CLIENT LIST or SCAN. `node_triage` reports its clients
+  section as unavailable for such a user.
 - `--transport http` on a non-loopback `--host` (anything but 127.0.0.0/8, `::1`, `localhost`) refuses to start without
   `MCP_AUTH_TOKEN`. Before this release it served every tool to anyone who could reach the port. To keep the old
   behaviour behind an authenticating proxy, pass `--allow-unauthenticated` (or `MCP_ALLOW_UNAUTHENTICATED=true`).
