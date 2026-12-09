@@ -609,3 +609,83 @@ def test_discovery_node_count_disagreeing_with_numcachenodes_is_a_warning(fake_c
     assert "lists 2" in msg
     cluster["NumCacheNodes"] = 2
     assert not any("NumCacheNodes" in m for m in _msgs(memcached.discovery_report(cluster, "mc.cfg", 11211, 2)))
+
+
+# ---------------------------------------------------------------- one structured error shape
+# Every failing memcached_* tool result carries top-level "error", "message" and "hint" (the shape the node and
+# AWS tools already use), so a caller reads one contract whatever tool failed.
+
+
+def _assert_structured(out: dict) -> None:
+    assert isinstance(out.get("error"), str) and out["error"], out
+    assert isinstance(out.get("message"), str) and out["message"], out
+    assert isinstance(out.get("hint"), str) and out["hint"], out
+
+
+def test_cluster_stats_no_nodes_is_structured():
+    out = memcached.cluster_stats([])
+    _assert_structured(out)
+    assert out["status"] == "error"  # existing key kept
+    assert "MEMCACHED_NODES" in out["message"]
+
+
+def test_cluster_stats_all_down_is_structured(fake_cluster):
+    nodes, _ = fake_cluster
+    nodes[("x", 1)] = OSError("boom")
+    out = memcached.cluster_stats([("x", 1)], timeout=2)
+    _assert_structured(out)
+    assert out["status"] == "error" and out["nodes"][0]["status"] == "error"  # per-node detail kept
+
+
+def test_cluster_stats_partial_has_no_top_level_error(fake_cluster):
+    nodes, _ = fake_cluster
+    nodes[("a", 11211)] = _node(_general())
+    nodes[("down", 11211)] = OSError("boom")
+    out = memcached.cluster_stats([("a", 11211), ("down", 11211)], timeout=2)
+    assert out["status"] == "partial" and "error" not in out
+
+
+def test_discovery_no_endpoint_is_structured():
+    out = memcached.discovery_report(_aws_cluster("a"), None, None, 2)
+    _assert_structured(out)
+    assert out["status"] == "error" and out["findings"][0]["severity"] == "warning"
+
+
+def test_discovery_unreachable_endpoint_is_structured(fake_cluster):
+    nodes, _ = fake_cluster
+    nodes[("nowhere", 11211)] = ConnectionRefusedError("refused")
+    out = memcached.discovery_report(_aws_cluster("a"), "nowhere", 11211, 2)
+    _assert_structured(out)
+    assert out["error"] == "ConnectionRefusedError" and "nowhere:11211" in out["message"]
+    assert out["status"] == "error" and out["findings"][0]["severity"] == "warning"
+
+
+async def test_memcached_stats_without_host_is_structured(monkeypatch):
+    from fastmcp import Client
+
+    from mcp_elasticache_ops import server
+
+    monkeypatch.delenv("MEMCACHED_HOST", raising=False)
+    async with Client(server.mcp) as c:
+        res = await c.call_tool("memcached_stats", {}, raise_on_error=False)
+    assert not res.is_error, "an unset MEMCACHED_HOST must be a structured result, not a tool exception"
+    _assert_structured(res.structured_content)
+    assert "MEMCACHED_HOST" in res.structured_content["message"]
+
+
+async def test_memcached_stats_server_error_reply_is_structured(monkeypatch, fake_memcached):
+    from fastmcp import Client
+
+    from mcp_elasticache_ops import server
+
+    port, _ = fake_memcached
+    monkeypatch.setenv("MEMCACHED_HOST", "127.0.0.1")
+    monkeypatch.setenv("MEMCACHED_PORT", str(port))
+    monkeypatch.setattr(
+        memcached, "_query", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("SERVER_ERROR out of memory"))
+    )
+    async with Client(server.mcp) as c:
+        res = await c.call_tool("memcached_stats", {}, raise_on_error=False)
+    assert not res.is_error
+    _assert_structured(res.structured_content)
+    assert "SERVER_ERROR" in res.structured_content["message"]
