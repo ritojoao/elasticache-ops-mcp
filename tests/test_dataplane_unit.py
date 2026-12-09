@@ -183,6 +183,30 @@ def test_cluster_disabled_and_enabled():
     assert out["shards"] == {"unavailable": "unknown command CLUSTER SHARDS"}
 
 
+def _cluster_with_slots(slots):
+    r = FakeRedis(infos={"cluster": {"cluster_enabled": 1}})
+    r.commands["CLUSTER INFO"] = "cluster_state:ok\r\n"
+    r.commands["CLUSTER SLOTS"] = slots
+    return dataplane.cluster(r)
+
+
+@pytest.mark.parametrize("host", [None, b"", ""])
+def test_cluster_slots_null_or_empty_host_keeps_primaries_apart(host):
+    out = _cluster_with_slots([[0, 8191, [host, 6379, b"id1"]], [8192, 16383, [host, 6379, b"id2"]]])
+    assert out["slots_per_primary"] == {"id1": 8192, "id2": 8192}
+    assert out["slots_covered"] == 16384
+
+
+def test_cluster_slots_null_host_without_node_id_uses_slot_range():
+    out = _cluster_with_slots([[0, 8191, [None, 6379]], [8192, 16383, [None, 6379]]])
+    assert out["slots_per_primary"] == {"?0-8191": 8192, "?8192-16383": 8192}
+
+
+def test_cluster_slots_empty_or_short_master_does_not_raise():
+    out = _cluster_with_slots([[0, 8191, []], [8192, 16383, [b"10.0.0.2"]]])
+    assert out["slots_per_primary"] == {"?0-8191": 8192, "?8192-16383": 8192}
+
+
 # ------------------------------------------------------------ node_info redaction
 
 
