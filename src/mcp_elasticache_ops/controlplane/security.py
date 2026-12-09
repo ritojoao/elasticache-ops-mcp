@@ -874,7 +874,11 @@ class _SecurityMixin(_CostMixin):
             findings = [{**f, "resource": v["id"]} for v in views for f in v["findings"]]
             if groups is not None:
                 findings += _acl_user_findings(users, groups)
-            return {"count": len(views), "findings": _sorted_findings(findings), "users": views}
+            out: dict[str, Any] = {"count": len(views), "findings": _sorted_findings(findings), "users": views}
+            if groups is None:
+                out["partial"] = True
+                out["notes"] = ["user groups unavailable: its findings are skipped"]
+            return out
 
         return self._guard(run)
 
@@ -900,7 +904,11 @@ class _SecurityMixin(_CostMixin):
                 if view["status"] not in (None, "active"):
                     findings.append(finding("warning", f"user group status is {view['status']}", resource=view["id"]))
             findings += _acl_group_findings(groups, users)
-            return {"count": len(views), "findings": _sorted_findings(findings), "user_groups": views}
+            out: dict[str, Any] = {"count": len(views), "findings": _sorted_findings(findings), "user_groups": views}
+            if users is None:
+                out["partial"] = True
+                out["notes"] = ["users unavailable: its findings are skipped"]
+            return out
 
         return self._guard(run)
 
