@@ -289,6 +289,12 @@ def cluster_pubsub(
             per_shard[ep] = o
             continue
         d = o["data"]
+        refused = [n for n in d.get("notes") or [] if n.startswith(("PUBSUB CHANNELS", "PUBSUB NUMPAT"))]
+        if refused:
+            # The counts are 0 because the commands were refused, not because the shard is idle.
+            o["status"] = "partial"
+            o["data"] = {**d, "partial_reason": refused[0]}
+            findings.append(_finding("warning", f"shard {ep} pubsub unavailable: {refused[0]}", shard=ep))
         channels += d["channels"]
         patterns += d["pattern_subscriptions"]
         pubsub_clients += d["pubsub_clients"]
@@ -304,7 +310,11 @@ def cluster_pubsub(
             **({"notes": d["notes"]} if d.get("notes") else {}),
         }
     findings += _skew_findings(
-        {ep: float(s["pattern_subscriptions"]) for ep, s in per_shard.items() if "pattern_subscriptions" in s},
+        {
+            ep: float(s["pattern_subscriptions"])
+            for ep, s in per_shard.items()
+            if "pattern_subscriptions" in s and s["status"] == "ok"
+        },
         "pattern subscriptions",
     )
     counts = _shard_counts(outcomes)

@@ -218,8 +218,8 @@ def cluster_shards_check(raw: Any, lag_bytes_threshold: int = REPL_LAG_BYTES_WAR
         )
     replication_in_use = any(replicas for _, replicas, _ in parsed)
     for primary, replicas, slot_count in parsed:
-        if primary is None:
-            continue
+        if primary is None or slot_count == 0:
+            continue  # a primary without slots holds no data (node being added or drained)
         pep = endpoint(primary)
         if not replicas and replication_in_use:
             add(
