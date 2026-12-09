@@ -13,19 +13,21 @@ services:
     tmpfs:
       - /data
     healthcheck:
-      test: ["CMD-SHELL", "valkey-cli -p 7001 cluster info | grep -q cluster_state:ok"]
+      test: ["CMD-SHELL", "cli=$$(command -v valkey-cli || command -v redis-cli); $$cli -p 7001 cluster info | grep -q cluster_state:ok"]
       interval: 2s
       timeout: 3s
       retries: 30
     entrypoint: ["/bin/sh", "-c"]
     command:
       - |
+        srv=$$(command -v valkey-server || command -v redis-server)
+        cli=$$(command -v valkey-cli || command -v redis-cli)
         for p in 7001 7002 7003; do
           mkdir -p /data/$$p
-          valkey-server --port $$p --cluster-enabled yes --cluster-config-file /data/$$p/nodes.conf \
+          $$srv --port $$p --cluster-enabled yes --cluster-config-file /data/$$p/nodes.conf \
             --cluster-node-timeout 3000 --cluster-announce-ip 127.0.0.1 --appendonly no --save "" \
             --dir /data/$$p --daemonize yes --logfile /data/$$p/log
         done
         sleep 2
-        valkey-cli --cluster create 127.0.0.1:7001 127.0.0.1:7002 127.0.0.1:7003 --cluster-replicas 0 --cluster-yes
+        $$cli --cluster create 127.0.0.1:7001 127.0.0.1:7002 127.0.0.1:7003 --cluster-replicas 0 --cluster-yes
         tail -f /dev/null
