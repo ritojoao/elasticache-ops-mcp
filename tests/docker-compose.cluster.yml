@@ -22,6 +22,7 @@ services:
       - |
         srv=$$(command -v valkey-server || command -v redis-server)
         cli=$$(command -v valkey-cli || command -v redis-cli)
+        [ -n "$$srv" ] && [ -n "$$cli" ] || { echo "image has neither valkey-server/valkey-cli nor redis-server/redis-cli" >&2; exit 1; }
         for p in 7001 7002 7003; do
           mkdir -p /data/$$p
           $$srv --port $$p --cluster-enabled yes --cluster-config-file /data/$$p/nodes.conf \
