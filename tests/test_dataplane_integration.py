@@ -255,8 +255,9 @@ def test_cluster_triage_reaches_every_node_for_commandlog_and_links(cluster_seed
     assert out["commandlog"]["reached"].startswith("reached 3/3")
 
 
-def test_a_user_that_cannot_set_the_client_name_is_still_diagnosed(redis_url):
+def test_a_user_that_cannot_set_the_client_name_is_still_diagnosed(redis_url, safe):
     """A read-only RBAC user without +client|setname: the first command used to fail with NOPERM."""
+    _require(safe, "ACL SETUSER", engine=None, minimum=(6, 0))
     admin = redis.Redis.from_url(redis_url, decode_responses=True)
     admin.acl_setuser("mcp_noname", enabled=True, passwords=["+pw"], keys=["*"], commands=["-@all", "+info", "+ping"])
     client = SafeRedis.from_url(

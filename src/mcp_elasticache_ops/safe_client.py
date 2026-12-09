@@ -12,7 +12,9 @@ import itertools
 import re
 
 import redis
+from redis._parsers.helpers import get_response_callbacks
 from redis.client import Pipeline
+from redis.maint_notifications import MaintNotificationsConfig
 
 # Commands that carry a subcommand we must inspect.
 _CONTAINERS = {
@@ -572,22 +574,53 @@ class SafePipeline(_BlockedHelpers, Pipeline):
             connection._safe_packed_ok = False
 
 
+_NO_MAINT_NOTIFICATIONS = MaintNotificationsConfig(enabled=False)
+
+
 class SafeRedis(_BlockedHelpers, redis.Redis):
     def __init__(self, *args, **kwargs):
         if kwargs.get("single_connection_client"):
             raise ReadOnlyViolation("single_connection_client is not supported")
+        # redis-py 8 turns on push-based maintenance notifications with RESP3. A diagnostic client has no use for
+        # them, and they cannot run on RESP2, which this client falls back to on engines without HELLO.
+        kwargs.setdefault("maint_notifications_config", _NO_MAINT_NOTIFICATIONS)
         super().__init__(*args, **kwargs)
         pool = self.connection_pool
         pool.connection_class = _guarded_class(pool.connection_class)
 
     def execute_command(self, *args, **options):
         check(args)
-        try:
-            return limit_reply(super().execute_command(*args, **options))
-        except redis.exceptions.NoPermissionError as exc:
-            if not self._drop_client_name(exc):
-                raise
+        # Two engine quirks can fail the first command of a new connection; each is fixed once, then retried.
+        for _ in range(2):
+            try:
+                return limit_reply(super().execute_command(*args, **options))
+            except redis.exceptions.NoPermissionError as exc:
+                if not self._drop_client_name(exc):
+                    raise
+            except redis.exceptions.ResponseError as exc:
+                if not self._hello_unsupported(exc):
+                    raise
+                self._use_resp2()
         return limit_reply(super().execute_command(*args, **options))
+
+    @staticmethod
+    def _hello_unsupported(exc: Exception) -> bool:
+        """The handshake failed because the engine has no HELLO command (Redis before 6.0)."""
+        text = str(exc).lower()
+        return "unknown command" in text and "hello" in text
+
+    def _use_resp2(self) -> None:
+        """Stay on RESP2 from now on: redis-py opens RESP3 with HELLO, which Redis 5.x rejects (still offered by
+        ElastiCache). New connections, and the reply converters, follow the protocol."""
+        kwargs = self.connection_pool.connection_kwargs
+        kwargs["protocol"] = 2
+        kwargs["maint_notifications_config"] = _NO_MAINT_NOTIFICATIONS  # a pool made by from_url had them on
+        self.connection_pool.disconnect()
+        self.connection_pool.reset()  # pooled connection objects keep the protocol they were built with
+        self.response_callbacks.clear()  # in place: pipelines already hold this mapping
+        self.response_callbacks.update(
+            get_response_callbacks(user_protocol=2, legacy_responses=kwargs.get("legacy_responses", True))
+        )
 
     def _drop_client_name(self, exc: Exception) -> bool:
         """Give up the connection name when the user may not run CLIENT SETNAME; True when that can fix the error.

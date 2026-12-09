@@ -26,7 +26,7 @@ def redis_url() -> str:
 
 @pytest.fixture(scope="session")
 def seeded(redis_url: str):
-    admin = redis.Redis.from_url(redis_url, decode_responses=True)
+    admin = redis.Redis.from_url(redis_url, decode_responses=True, protocol=2)  # RESP2: Redis 5 has no HELLO
     admin.flushdb()
     admin.config_set("slowlog-log-slower-than", "0")
     admin.config_set("latency-monitor-threshold", "1")
