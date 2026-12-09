@@ -29,6 +29,7 @@ CORRELATION_HOURS = 24
 CORRELATION_MINUTES = 30  # metrics are compared this long before and after an event
 
 
+METRIC_PERIOD_SECONDS = 300  # triage queries CloudWatch with this period; a datapoint stamps the START of its bucket
 CORRELATION_LAG_SECONDS = 1.0
 
 
@@ -144,29 +145,34 @@ def _failover_findings(
     conns = _series_points(series, "CurrConnections")
     covered_from = now - dt.timedelta(hours=metric_hours)
     after = dt.timedelta(minutes=CORRELATION_MINUTES)
+    period = dt.timedelta(seconds=METRIC_PERIOD_SECONDS)
     out: list[dict] = []
     for when, e in recent[:MAX_CORRELATED_EVENTS]:
         age_min = max(0.0, (now - when).total_seconds() / 60)
         stamp = when.isoformat()
         parts: list[str] = []
         lag_peak = max(
-            ((max(v), t) for t, v in lag.items() if when <= t <= when + after and max(v) >= CORRELATION_LAG_SECONDS),
+            (
+                (max(v), t)
+                for t, v in lag.items()
+                if when - period < t <= when + after and max(v) >= CORRELATION_LAG_SECONDS
+            ),
             default=None,
         )
         if lag_peak:
             parts.append(
-                f"ReplicationLag peaked at {lag_peak[0]:.1f}s {(lag_peak[1] - when).total_seconds() / 60:.0f} min "
+                f"ReplicationLag peaked at {lag_peak[0]:.1f}s {max(0.0, (lag_peak[1] - when).total_seconds() / 60):.0f} min "
                 "after the event"
             )
-        before = [sum(v) for t, v in conns.items() if when - after <= t < when]
-        later = [(sum(v), t) for t, v in conns.items() if when <= t <= when + after]
+        before = [sum(v) for t, v in conns.items() if when - after <= t <= when - period]
+        later = [(sum(v), t) for t, v in conns.items() if when - period < t <= when + after]
         if before and later:
             baseline = sum(before) / len(before)
             trough = min(later, key=lambda x: x[0])
             if baseline > 0 and trough[0] <= baseline * (1 - CORRELATION_CONN_DROP):
                 parts.append(
                     f"CurrConnections dropped {100 * (1 - trough[0] / baseline):.0f}% (from about {baseline:.0f} to "
-                    f"{trough[0]:.0f}) {(trough[1] - when).total_seconds() / 60:.0f} min after the event: "
+                    f"{trough[0]:.0f}) {max(0.0, (trough[1] - when).total_seconds() / 60):.0f} min after the event: "
                     "clients lost their connections and had to reconnect"
                 )
         if parts:
