@@ -1,3 +1,5 @@
+import contextlib
+
 import pytest
 import redis
 
@@ -7,6 +9,7 @@ from mcp_elasticache_ops.safe_client import (
     READ_ONLY_COMMANDS,
     ReadOnlyViolation,
     SafeRedis,
+    _check_handshake_or_allowed,
     check,
     command_key,
 )
@@ -219,6 +222,43 @@ def test_raw_connection_send_command_is_guarded(offline):
         conn.send_packed_command(b"*1\r\n$8\r\nFLUSHALL\r\n")
     with pytest.raises(ReadOnlyViolation):
         conn.send_packed_command(conn.pack_command("SET", "k", "v"))
+
+
+def test_packed_flag_is_cleared_after_send_command(offline):
+    conn = offline.connection_pool.make_connection()
+    with contextlib.suppress(Exception):  # no server: the connect error is expected
+        conn.send_command("PING")
+    with pytest.raises(ReadOnlyViolation):
+        conn.send_packed_command(conn.pack_command("SET", "k", "v"))
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        ("CLIENT", "KILL", "ID", "1"),
+        ("CLIENT", "PAUSE", "1"),
+        ("CLIENT", "REPLY", "OFF"),
+    ],
+)
+def test_handshake_exemption_refuses_other_client_subcommands(args):
+    with pytest.raises(ReadOnlyViolation):
+        _check_handshake_or_allowed(args)
+
+
+@pytest.mark.parametrize("args", [("CLIENT", "SETNAME", "x"), ("HELLO", "3"), ("AUTH", "u", "p")])
+def test_handshake_exemption_allows_handshake_commands(args):
+    _check_handshake_or_allowed(args)
+
+
+@pytest.mark.parametrize("args", [("INFO server",), ("PING x",), ("DBSIZE all",)])
+def test_embedded_second_token_refused_for_non_container(args):
+    with pytest.raises(ReadOnlyViolation, match="does not take a subcommand"):
+        check(args)
+
+
+def test_embedded_digit_token_refused_as_malformed():
+    with pytest.raises(ReadOnlyViolation, match="malformed command name"):
+        check(("DBSIZE 0",))
 
 
 def test_single_connection_client_refused():
