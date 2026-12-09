@@ -369,7 +369,20 @@ def slowlog(r: redis.Redis, count: int = 25, include_args: bool = False, serverl
 
 
 def client_list(r: redis.Redis, top: int = 20) -> dict:
-    clients = r.client_list()
+    try:
+        clients = r.client_list()
+    except redis.exceptions.NoPermissionError as exc:  # ACL user without CLIENT LIST: degrade like node_slowlog
+        return {
+            "findings": [],
+            "total": None,
+            "by_source_ip": [],
+            "by_name": [],
+            "by_user": [],
+            "by_last_command": [],
+            "idle_seconds": None,
+            "top_by_buffer_memory": [],
+            "notes": [command_support_note("CLIENT LIST", None, str(exc))],
+        }
     cut = reply_truncation(clients)
     by_ip: Counter[str] = Counter()
     by_name: Counter[str] = Counter()

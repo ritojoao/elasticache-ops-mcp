@@ -295,3 +295,85 @@ def test_cluster_triage_pre_valkey8_node_has_no_commandlog_and_no_error():
     assert not any("COMMANDLOG" in f["message"] and "10.0.0.2:6379" in f.get("nodes", []) for f in out["findings"])
     assert out["reached"].startswith("reached 3/3 shards")
     _assert_bounded(out)
+
+
+# --- an ACL user without CLIENT LIST or SCAN gets a degraded result, not a raw tool error ---
+
+
+class _NoPermRedis(FakeRedis):
+    def __init__(self, denied: str, error: Exception | None = None, **kwargs) -> None:
+        super().__init__(**kwargs)
+        self.denied = denied
+        self.error = error or redis.exceptions.NoPermissionError(
+            f"User scout has no permissions to run the '{denied}' command"
+        )
+
+    def client_list(self, _type=None):
+        if self.denied == "client|list":
+            raise self.error
+        return super().client_list(_type)
+
+    def scan(self, cursor=0, match=None, count=10):
+        if self.denied == "scan":
+            raise self.error
+        return super().scan(cursor, match, count)
+
+    def dbsize(self) -> int:
+        raise redis.exceptions.NoPermissionError("User scout has no permissions to run the 'dbsize' command")
+
+
+def test_client_summary_without_client_list_permission_returns_a_note():
+    out = dataplane.client_summary(_NoPermRedis("client|list"))
+    assert out["total"] is None
+    assert out["top_ips"] == [] and out["findings"] == []
+    assert out["notes"] == ["CLIENT LIST: unavailable (User scout has no permissions to run the 'client|list' command)"]
+
+
+def test_client_summary_with_prefetched_clients_never_calls_client_list():
+    out = dataplane.client_summary(_NoPermRedis("client|list"), clients=[])
+    assert out["total"] == 0 and "notes" not in out
+
+
+def test_client_summary_other_errors_still_propagate():
+    with pytest.raises(redis.exceptions.ConnectionError):
+        dataplane.client_summary(_NoPermRedis("client|list", redis.exceptions.ConnectionError("down")))
+
+
+def test_keyspace_sample_without_scan_permission_returns_an_empty_partial_sample():
+    out = dataplane.keyspace_sample(_NoPermRedis("scan", infos={"memory": {"maxmemory_policy": "noeviction"}}))
+    note = "SCAN: unavailable (User scout has no permissions to run the 'scan' command)"
+    assert out["notes"] == [note]
+    assert out["partial"] is True and out["partial_reason"] == note
+    assert out["complete_scan"] is False and out["sampled_keys"] == 0
+    assert out["dbsize"] == 0  # no db line in INFO keyspace and DBSIZE is not called
+
+
+def test_keyspace_sample_without_scan_permission_takes_dbsize_from_info_keyspace():
+    infos = {"keyspace": {"db0": {"keys": 7, "expires": 1}, "db1": {"keys": 3, "expires": 0}}}
+    out = dataplane.keyspace_sample(_NoPermRedis("scan", infos=infos))
+    assert out["dbsize"] == 10
+
+
+def test_keyspace_sample_other_scan_errors_still_propagate():
+    with pytest.raises(redis.exceptions.ConnectionError):
+        dataplane.keyspace_sample(_NoPermRedis("scan", redis.exceptions.ConnectionError("down")))
+
+
+def test_client_list_without_client_list_permission_returns_a_note():
+    out = dataplane.client_list(_NoPermRedis("client|list"))
+    assert out["total"] is None and out["top_by_buffer_memory"] == [] and out["findings"] == []
+    assert out["notes"] == ["CLIENT LIST: unavailable (User scout has no permissions to run the 'client|list' command)"]
+
+
+def test_client_list_other_errors_still_propagate():
+    with pytest.raises(redis.exceptions.ConnectionError):
+        dataplane.client_list(_NoPermRedis("client|list", redis.exceptions.ConnectionError("down")))
+
+
+def test_node_triage_without_client_list_permission_reports_the_clients_section_unavailable():
+    from tests.test_dataplane_triage_topology import _healthy_infos
+
+    out = dataplane.triage(_NoPermRedis("client|list", infos=_healthy_infos()), None)
+    assert out["status"] == "partial"
+    assert out["sections"]["clients"]["status"] == "unavailable"
+    assert any(f["section"] == "clients" and "CLIENT LIST" in f["message"] for f in out["findings"])

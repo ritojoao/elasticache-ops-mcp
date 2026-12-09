@@ -118,6 +118,8 @@ def _triage_replication(d: dict) -> tuple[dict, list[dict]]:
 
 
 def _triage_clients(d: dict) -> tuple[dict, list[dict]]:
+    if d.get("idle_seconds") is None:  # CLIENT LIST was denied: client_list returned a degraded result
+        return {"status": "unavailable", "notes": d.get("notes") or []}, []
     findings = []
     over_1h = d["idle_seconds"]["over_1h"]
     if over_1h >= IDLE_CLIENTS_WARN:
