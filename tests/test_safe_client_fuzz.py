@@ -259,12 +259,89 @@ def test_config_get_rejects_broad_or_secret_patterns(pattern):
     assert not _passes(("CONFIG", "GET", pattern))
 
 
+def _allowed_subcommands(family: str) -> frozenset[str]:
+    """Subcommands of ``family`` that READ_ONLY_COMMANDS allows, derived from the code."""
+    prefix = family + " "
+    return frozenset(k.split(" ", 1)[1] for k in READ_ONLY_COMMANDS if k.startswith(prefix))
+
+
+def _first_token_upper(rest: list) -> str | None:
+    if not rest:
+        return None
+    first = rest[0]
+    if isinstance(first, bytes):
+        return first.decode("utf-8", errors="replace").upper()
+    if isinstance(first, str):
+        return first.upper()
+    return None
+
+
+BARE_FAMILIES = ("PUBSUB", "ACL", "XINFO", "COMMANDLOG")
+
+
+@pytest.mark.parametrize("family", BARE_FAMILIES)
+def test_bare_family_has_allowed_subcommands(family):
+    assert family in FORBIDDEN_COMMANDS
+    assert _allowed_subcommands(family), family
+
+
 @SETTINGS
 @given(st.lists(TOKEN, max_size=4))
+@example(["channels"])
+@example(["whoami"])
+@example(["groups"])
+@example([b"CHANNELS"])
+@example(["get"])
 def test_forbidden_commands_never_pass_with_any_arguments(rest):
+    first = _first_token_upper(rest)
     for key in sorted(FORBIDDEN_COMMANDS):
+        # A bare family name with an allowed subcommand is a legitimate READ_ONLY_COMMANDS entry, not a bypass.
+        if " " not in key and first in _allowed_subcommands(key):
+            continue
         assert not _passes((*key.split(" "), *rest)), key
         assert not _passes((key, *rest)), key
+
+
+@SETTINGS
+@given(st.lists(TOKEN, max_size=4))
+def test_bare_family_refuses_every_first_token_outside_the_allowed_subcommands(rest):
+    first = _first_token_upper(rest)
+    for family in BARE_FAMILIES:
+        allowed = _allowed_subcommands(family)
+        if first in allowed:
+            continue
+        assert not _passes((family, *rest)), family
+
+
+@pytest.mark.parametrize("family", BARE_FAMILIES)
+def test_bare_family_allowed_subcommands_are_recognised_by_the_guard(family):
+    for sub in sorted(_allowed_subcommands(family)):
+        assert command_key((family, sub)) == f"{family} {sub}"
+        assert command_key((family, sub)) in READ_ONLY_COMMANDS
+        assert command_key((family.lower(), sub.lower())) == f"{family} {sub}"
+        assert _passes((family,)) is False
+
+
+@pytest.mark.parametrize(
+    "args", [("PUBSUB", "CHANNELS"), ("ACL", "WHOAMI"), ("XINFO", "GROUPS", "k"), ("COMMANDLOG", "GET", 1, "slow")]
+)
+def test_allowed_family_subcommands_pass(args):
+    assert _passes(args)
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        ("PUBSUB", "HELP"),
+        ("ACL", "LIST"),
+        ("XINFO", "STREAM", "k"),
+        ("COMMANDLOG", "RESET"),
+        ("COMMANDLOG", "RESET", "slow"),
+        ("ACL", "LOG", "RESET"),
+    ],
+)
+def test_forbidden_family_subcommands_are_refused(args):
+    assert not _passes(args)
 
 
 @given(count=st.integers(min_value=-(10**12), max_value=10**12))
