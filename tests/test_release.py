@@ -93,3 +93,10 @@ def test_server_json_matches_the_package_and_readme():
     assert pkg["identifier"] == "elasticache-ops-mcp"
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     assert f"mcp-name: {meta['name']}" in readme
+
+
+def test_readme_uvx_pin_matches_the_package_version():
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    pins = re.findall(r"uvx elasticache-ops-mcp@(\S+)", readme)
+    assert pins, "README has no `uvx elasticache-ops-mcp@X` pin"
+    assert set(pins) == {__version__}, f"README uvx pins {pins}, package version is {__version__}"
