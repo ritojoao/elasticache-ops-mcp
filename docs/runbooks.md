@@ -1,6 +1,6 @@
 # Runbooks
 
-Seven playbooks for the most common ElastiCache pages. Every step uses a read-only tool; nothing here writes,
+Eight playbooks for the most common ElastiCache pages. Every step uses a read-only tool; nothing here writes,
 flushes, fails over or restores. Four of them are also available as MCP prompts (`oncall_high_cpu`,
 `oncall_evictions_memory`, `oncall_replication_lag`, `oncall_connection_storm`) that chain the same tools for the model.
 Tools named `node_*` talk to one endpoint: set `ELASTICACHE_HOST` to the node you suspect before calling them.

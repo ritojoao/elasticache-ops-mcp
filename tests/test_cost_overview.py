@@ -312,3 +312,34 @@ def test_uncovered_node_type_is_reported_even_when_another_type_is_reserved():
     assert found[("uncovered node", "cache.m6g.xlarge/redis")]["node_hours_per_month"] == 2 * 730
     assert ("uncovered node", "cache.r6g.large/redis") not in found
     assert out["summary"]["uncovered_nodes"] == 2
+
+
+def _serverless_idle(points: int, peak: float = 0):
+    from mcp_elasticache_ops.controlplane.cost_rules import _cost_serverless
+
+    cache = {
+        "ServerlessCacheName": "sl",
+        "Engine": "valkey",
+        "CacheUsageLimits": {"DataStorage": {"Maximum": 10}, "ECPUPerSecond": {"Maximum": 1000}},
+    }
+    summary = {"ElastiCacheProcessingUnits": {"points": points, "max": peak, "sum": 0}}
+    row, out = _cost_serverless(cache, summary)
+    return row, [f for f in out if f.get("hint") == "idle"]
+
+
+def test_serverless_cache_with_one_zero_datapoint_is_not_idle():
+    row, idle = _serverless_idle(1)
+    assert idle == []
+    assert row["idle"] is False
+
+
+def test_serverless_cache_with_a_full_window_of_zeros_is_idle():
+    row, idle = _serverless_idle(48)
+    assert len(idle) == 1
+    assert row["idle"] is True
+
+
+def test_serverless_cache_with_traffic_is_not_idle():
+    row, idle = _serverless_idle(48, peak=5)
+    assert idle == []
+    assert row["idle"] is False
