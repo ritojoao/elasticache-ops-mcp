@@ -112,6 +112,8 @@ so the server is useful against a plain Redis/Valkey too.
 
 ### Sustained versus spike, p95 and trend
 
+`min`, `avg`, `max` and `p95` are taken over per-period datapoints: an `Average` per period for most metrics, a `Sum` for counters. So a `max` is the largest per-period value (an average, or a total for counters), not the largest instant; a 1-second spike of an averaged metric inside a 300-second bucket shows only as its share of that bucket's average. `aws_metrics` takes `period_seconds` (default 60, up to 86400): a shorter period narrows each bucket, and `aws_triage` uses 300.
+
 `EngineCPUUtilization`, `DatabaseMemoryUsagePercentage` and `CurrConnections` breaches are only reported at warning or
 critical when at least 50% of the datapoints are above the threshold (message says `sustained (>=50% of points)`); a
 shorter breach is an info finding saying `transient spike`. Every metric summary carries `p95`, the paging metrics add

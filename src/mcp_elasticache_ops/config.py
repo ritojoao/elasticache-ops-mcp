@@ -72,7 +72,13 @@ class DataPlaneConfig:
         password = os.getenv("ELASTICACHE_PASSWORD") or None
         token_file = os.getenv("ELASTICACHE_PASSWORD_FILE")
         if not password and token_file:
-            password = Path(token_file).read_text(encoding="utf-8").strip() or None
+            source = f"ELASTICACHE_PASSWORD_FILE ({token_file})"
+            try:
+                password = Path(token_file).read_text(encoding="utf-8").strip() or None
+            except OSError as exc:
+                raise ConfigError(f"{source}: cannot read the file ({exc.strerror})") from exc
+            except UnicodeDecodeError as exc:
+                raise ConfigError(f"{source}: the file is not valid UTF-8") from exc
         cfg = cls(
             host=os.getenv("ELASTICACHE_HOST", "127.0.0.1"),
             port=_int("ELASTICACHE_PORT", 6379, 1, 65535),

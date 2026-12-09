@@ -541,21 +541,11 @@ class _CostMixin(_MonitoringMixin):
             except (BotoCoreError, ClientError) as exc:
                 notes.append(f"uncovered-node count skipped: listing failed ({_error_code(exc)})")
             else:
-                running = sum(
-                    int(c.get("NumCacheNodes") or 1)
-                    for c in clusters
-                    if c.get("CacheNodeType") == node_type
-                    and str(c.get("Engine", "")).lower() == engine_key
-                    and str(c.get("CacheClusterStatus", "")).lower() not in {"deleting", "deleted"}
+                nodes = cluster_nodes(clusters)
+                plan = plan_coverage(reserved, nodes)
+                uncovered = sum(
+                    1 for nid, nt, eng in nodes if nt == node_type and eng == engine_key and nid not in plan["covered"]
                 )
-                held = sum(
-                    int(r.get("CacheNodeCount") or 0)
-                    for r in reserved
-                    if r.get("State") == "active"
-                    and r.get("CacheNodeType") == node_type
-                    and str(r.get("ProductDescription", "")).lower() == engine_key
-                )
-                uncovered = max(0, running - held)
             cheapest = {
                 term: min(group, key=lambda o: o["effective_hourly"])
                 for term in sorted(OFFERING_TERMS)
