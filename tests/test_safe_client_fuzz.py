@@ -9,12 +9,14 @@ from __future__ import annotations
 import contextlib
 from unittest import mock
 
+import pytest
 import redis
-from hypothesis import given, settings
+from hypothesis import example, given, settings
 from hypothesis import strategies as st
 from redis.client import Pipeline
 
 from mcp_elasticache_ops.safe_client import (
+    CONFIG_GET_PREFIXES,
     FORBIDDEN_COMMANDS,
     MAX_COMMANDLOG_COUNT,
     MAX_HISTOGRAM_COMMANDS,
@@ -164,12 +166,56 @@ def test_histogram_rejects_too_many_names(names):
     assert not _passes(("LATENCY", "HISTOGRAM", *names))
 
 
+def _is_histogram_word(part: str, extra: str = "") -> bool:
+    body = part.replace("_", "")
+    if extra:
+        body = body.replace(extra, "")
+    return bool(part) and part.isascii() and part[0].isalpha() and body.isalnum()
+
+
+def _histogram_name_is_legit(name: str) -> bool:
+    """A command word, or ``container|sub`` (the form Redis uses for subcommands, e.g. ``config|get``)."""
+    if len(name) > MAX_HISTOGRAM_NAME_LEN:
+        return False
+    head, sep, sub = name.partition("|")
+    if not _is_histogram_word(head):
+        return False
+    return not sep or _is_histogram_word(sub, extra="-")
+
+
 @SETTINGS
+@example("A|A")  # container|sub filter: read-only on a real server, was rejected by the old oracle
+@example("config|get")
 @given(st.text(min_size=1, max_size=80).filter(lambda t: not t.isalnum() or len(t) > MAX_HISTOGRAM_NAME_LEN))
 def test_histogram_rejects_names_that_are_not_plain_words(name):
-    plain = name.isascii() and name[0].isalpha() and name.replace("_", "").isalnum()
-    if plain and len(name) <= MAX_HISTOGRAM_NAME_LEN:
+    if _histogram_name_is_legit(name):
         return
+    assert not _passes(("LATENCY", "HISTOGRAM", name))
+
+
+@pytest.mark.parametrize("name", ["A|A", "config|get", "client|list", "get", "x" * MAX_HISTOGRAM_NAME_LEN])
+def test_histogram_accepts_plain_and_container_sub_names(name):
+    assert _passes(("LATENCY", "HISTOGRAM", name))
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "a|",
+        "|a",
+        "a||b",
+        "a|b|c",
+        "a b",
+        "a\n",
+        "a\x00",
+        "a;b",
+        "-a",
+        "a-b|c",
+        "a|b c",
+        "x" * (MAX_HISTOGRAM_NAME_LEN + 1),
+    ],
+)
+def test_histogram_rejects_malformed_names(name):
     assert not _passes(("LATENCY", "HISTOGRAM", name))
 
 
@@ -179,10 +225,38 @@ def test_cluster_links_takes_no_arguments(extra):
     assert not _passes(("CLUSTER", "LINKS", *extra))
 
 
+def _config_get_is_legit(name: str, wild: str) -> bool:
+    """A prefix from CONFIG_GET_PREFIXES plus one trailing ``*``. Parameter names are case-insensitive on the server."""
+    return wild == "*" and name.lower().startswith(CONFIG_GET_PREFIXES) and not set("*?[]\\") & set(name)
+
+
 @SETTINGS
+@example("LAZYFREE-", "*")  # allowed prefix + trailing *, upper case: read-only on a real server
+@example("SET-MAX-", "*")
+@example("HASH-MAX-", "*")
+@example("requirepass", "*")
+@example("masterauth", "*")
+@example("", "*")
+@example("maxmemory", "**")
+@example("slowlog-", "*?")
 @given(st.text(min_size=1, max_size=40), st.text(alphabet="*?[]\\", min_size=1, max_size=4))
 def test_config_get_rejects_unlisted_or_wildcard_parameters(name, wild):
-    assert not _passes(("CONFIG", "GET", name + wild))
+    if _config_get_is_legit(name, wild):
+        assert _passes(("CONFIG", "GET", name + wild))
+    else:
+        assert not _passes(("CONFIG", "GET", name + wild))
+
+
+@pytest.mark.parametrize("pattern", ["lazyfree-*", "LAZYFREE-*", "SlowLog-*", "maxmemory*", "slowlog-log-slower-than"])
+def test_config_get_accepts_allowed_prefix_with_trailing_star(pattern):
+    assert _passes(("CONFIG", "GET", pattern))
+
+
+@pytest.mark.parametrize(
+    "pattern", ["*", "requirepass*", "masterauth", "slowlog-*?", "slowlog-**", "slow*", "*slowlog-", "[a]*"]
+)
+def test_config_get_rejects_broad_or_secret_patterns(pattern):
+    assert not _passes(("CONFIG", "GET", pattern))
 
 
 @SETTINGS
