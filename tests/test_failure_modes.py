@@ -313,7 +313,7 @@ class _NoPermRedis(FakeRedis):
             raise self.error
         return super().client_list(_type)
 
-    def scan(self, cursor=0, match=None, count=10):
+    def scan(self, cursor=0, match=None, count=10, **_options):
         if self.denied == "scan":
             raise self.error
         return super().scan(cursor, match, count)

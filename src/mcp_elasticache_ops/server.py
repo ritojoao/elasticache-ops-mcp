@@ -378,6 +378,17 @@ def _port(value: str) -> int:
     return port
 
 
+def _check_env(parser: argparse.ArgumentParser) -> None:
+    """Read every setting once so an invalid value stops startup, not the first tool call."""
+    try:
+        DataPlaneConfig.from_env()
+        MemcachedConfig.from_env()
+        ControlPlaneConfig.from_env()
+        max_output_chars()
+    except ConfigError as exc:
+        parser.error(str(exc))
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog="elasticache-ops-mcp", description=INSTRUCTIONS)
     parser.add_argument("--transport", choices=["stdio", "http"], default=os.getenv("MCP_TRANSPORT", "stdio"))
@@ -392,6 +403,7 @@ def main(argv: list[str] | None = None) -> None:
     )
     args = parser.parse_args(argv)
     logging.basicConfig(level=args.log_level.upper())
+    _check_env(parser)
     if args.transport == "http":
         mcp.auth = _http_auth(parser, args.host, args.allow_unauthenticated)
         try:
