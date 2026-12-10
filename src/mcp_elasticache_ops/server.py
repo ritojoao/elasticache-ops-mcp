@@ -367,11 +367,22 @@ def _http_auth(parser: argparse.ArgumentParser, host: str, allow_unauthenticated
     return None
 
 
+def _port(value: str) -> int:
+    """argparse type for ``--port`` / ``MCP_PORT``: an integer from 1 to 65535."""
+    try:
+        port = int(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"must be an integer, got {value!r}") from None
+    if not 1 <= port <= 65535:
+        raise argparse.ArgumentTypeError(f"must be between 1 and 65535, got {port}")
+    return port
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog="elasticache-ops-mcp", description=INSTRUCTIONS)
     parser.add_argument("--transport", choices=["stdio", "http"], default=os.getenv("MCP_TRANSPORT", "stdio"))
     parser.add_argument("--host", default=os.getenv("MCP_HOST", "127.0.0.1"), help="bind address for http")
-    parser.add_argument("--port", type=int, default=int(os.getenv("MCP_PORT", "8000")), help="port for http")
+    parser.add_argument("--port", type=_port, default=os.getenv("MCP_PORT", "8000"), help="port for http")
     parser.add_argument("--log-level", default=os.getenv("MCP_LOG_LEVEL", "INFO"))
     parser.add_argument(
         "--allow-unauthenticated",
