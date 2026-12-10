@@ -223,6 +223,8 @@ def http_auth_token() -> str | None:
             token = Path(token_file).read_text(encoding="utf-8").strip()
         except OSError as exc:
             raise ConfigError(f"{source}: cannot read the file ({exc.strerror})") from exc
+        except UnicodeDecodeError as exc:
+            raise ConfigError(f"{source}: the file is not valid UTF-8") from exc
         if not token:
             raise ConfigError(f"{source} is empty")
     if token is not None and (len(token) < MIN_HTTP_TOKEN_CHARS or any(c.isspace() for c in token)):
