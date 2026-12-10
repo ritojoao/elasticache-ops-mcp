@@ -280,7 +280,7 @@ Which tool needs which action (and which tools lose data if one action is withhe
 
 | Variable | Default | |
 |---|---|---|
-| `ELASTICACHE_HOST` | `127.0.0.1` | Primary/reader/configuration endpoint |
+| `ELASTICACHE_HOST` | `127.0.0.1` | Primary/reader/configuration endpoint: a host name or IP address only. A URL or `host:port` stops the tool call with an error that does not repeat the value |
 | `ELASTICACHE_PORT` | `6379` | |
 | `ELASTICACHE_USERNAME` | | RBAC user |
 | `ELASTICACHE_PASSWORD` / `ELASTICACHE_PASSWORD_FILE` | | AUTH token |

@@ -116,6 +116,65 @@ def test_invalid_config_is_rejected(monkeypatch, env, fragment):
         DataPlaneConfig.from_env()
 
 
+@pytest.mark.parametrize("name", ["ELASTICACHE_HOST", "ELASTICACHE_READER_HOST"])
+@pytest.mark.parametrize(
+    "value",
+    [
+        "rediss://app:S3cr%40t@my-rg.cache.amazonaws.com:6379/2",
+        "redis://my-rg.cache.amazonaws.com",
+        "app:S3cr3t@my-rg.cache.amazonaws.com",
+        "my-rg.cache.amazonaws.com:6379",
+        "my-rg.cache.amazonaws.com/0",
+        "my-rg.cache S3cr3t",
+        "my-rg.cache.amazonaws.com?password=S3cr3t",
+        "app:S3cr3t:my-rg.cache.amazonaws.com",
+        "my-rg.cache.amazonaws.com#S3cr3t",
+        "[::1]:6379",
+        "10.0.0.5%S3cr3t",
+        "fe80::1%eth0@S3cr3t",
+        "my-rg.cache.amazonaws.com%3AS3cr3t",
+        "my-rg.cache\u00a0S3cr3t",
+    ],
+)
+def test_host_that_is_a_url_or_host_port_is_rejected_without_echo(monkeypatch, name, value):
+    monkeypatch.setenv(name, value)
+    with pytest.raises(ConfigError) as excinfo:
+        DataPlaneConfig.from_env()
+    message = str(excinfo.value)
+    assert message.startswith(f"{name} must be a host name or IP address, not a URL or host:port")
+    assert "S3cr" not in message and "my-rg" not in message
+    assert excinfo.value.__cause__ is None and excinfo.value.__context__ is None
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        ("my-rg.xxxxxx.ng.0001.use1.cache.amazonaws.com", "my-rg.xxxxxx.ng.0001.use1.cache.amazonaws.com"),
+        ("10.0.0.5", "10.0.0.5"),
+        ("::1", "::1"),
+        ("fd00::10:5", "fd00::10:5"),
+        ("fe80::1%eth0", "fe80::1%eth0"),
+        ("::ffff:10.0.0.1", "::ffff:10.0.0.1"),
+        ("my_cache.internal.", "my_cache.internal."),
+        ("LOCALHOST", "LOCALHOST"),
+        ("münchen.example", "münchen.example"),
+        ("xn--mnchen-3ya.example", "xn--mnchen-3ya.example"),
+        ("cafe\u0301.example", "cafe\u0301.example"),
+        ("ex\u3002ample\u3002com", "ex\u3002ample\u3002com"),
+        ("fe80::1%wlan0:1", "fe80::1%wlan0:1"),
+        ("  my-rg.cache.amazonaws.com\n", "my-rg.cache.amazonaws.com"),
+        ("", "127.0.0.1"),
+        ("   ", "127.0.0.1"),
+    ],
+)
+def test_host_names_and_ip_addresses_are_accepted(monkeypatch, value, expected):
+    monkeypatch.setenv("ELASTICACHE_HOST", value)
+    monkeypatch.setenv("ELASTICACHE_READER_HOST", value)
+    cfg = DataPlaneConfig.from_env()
+    assert cfg.host == expected
+    assert cfg.reader_host == (expected if value.strip() else None)
+
+
 def test_password_file_and_repr_hides_password(monkeypatch, tmp_path):
     f = tmp_path / "pw"
     f.write_text("s3cret\n")
