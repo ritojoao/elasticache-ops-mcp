@@ -1114,7 +1114,7 @@ class _EndlessScan(FakeRedis):
         self.delay = delay
         self.scan_times: list[float] = []
 
-    def scan(self, cursor=0, match=None, count=10):
+    def scan(self, cursor=0, match=None, count=10, **_options):
         self.scan_times.append(time.monotonic())
         time.sleep(self.delay)
         return 1 + cursor % 7, []  # never 0, never enough keys to stop on sample_size
