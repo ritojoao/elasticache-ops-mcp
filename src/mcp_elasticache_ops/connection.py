@@ -71,6 +71,9 @@ def client_kwargs(cfg: DataPlaneConfig) -> dict[str, Any]:
         "decode_responses": True,
         "encoding_errors": "backslashreplace",
         "client_name": "mcp-elasticache-ops",
+        # No CLIENT SETINFO: a read-only user may not run it, and each denial on every new connection
+        # lands in ACL LOG, where node_acl_log would report it as a denied command.
+        "driver_info": None,
         # redis-py 8 retries a timed-out or refused connection 10 times by default, so an unreachable node took
         # about 14 s for a 1 s timeout. One attempt keeps a tool call within the configured ELASTICACHE_TIMEOUT.
         "retry": Retry(NoBackoff(), 0),
