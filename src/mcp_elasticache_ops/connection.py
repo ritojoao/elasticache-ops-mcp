@@ -69,6 +69,9 @@ def client_kwargs(cfg: DataPlaneConfig) -> dict[str, Any]:
         "decode_responses": True,
         "encoding_errors": "backslashreplace",
         "client_name": "mcp-elasticache-ops",
+        # No CLIENT SETINFO: a read-only user may not run it, and each denial on every new connection
+        # lands in ACL LOG, where node_acl_log would report it as a denied command.
+        "driver_info": None,
     }
     if cfg.use_iam_auth:
         kwargs["credential_provider"] = IamCredentialProvider(cfg)
