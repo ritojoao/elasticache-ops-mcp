@@ -2376,3 +2376,37 @@ def test_memcached_findings_cover_eviction_connections_swap_cpu_memory_and_misse
         "SwapUsage max 100 MB",
     ):
         assert needle in msgs
+
+
+# ------------------------------------------------------- no datapoints
+
+
+def test_overview_no_datapoints_is_not_reported_healthy(aws):
+    cp, ec, cw = aws
+    rg = _placed_rg([_member("rg1-001", "primary", "us-east-1a"), _member("rg1-002", "replica", "us-east-1b")])
+    _overview_stub(ec, cw, rg, ["us-east-1a", "us-east-1b"])
+    out = cp.cluster_overview("rg1", minutes=60)
+    assert any("no datapoints returned" in f["message"] for f in out["findings"])
+    assert out["status"] == "partial"
+    assert out["overall"] != "ok"
+
+
+def test_overview_nodata_finding_only_for_empty_nodes():
+    from mcp_elasticache_ops.controlplane.triage import _overview_no_data
+
+    summary = {"a": {"CPUUtilization": {"points": 3}}, "b": {"CPUUtilization": {"points": 0}}}
+    assert [f["resource"] for f in _overview_no_data(summary, ["a", "b"])] == ["b"]
+    assert _overview_no_data({"a": {"CPUUtilization": {"points": 3}}}, ["a"]) == []
+    assert len(_overview_no_data({"a": {"CPUUtilization": {"points": 0}}}, ["a"])) == 1
+
+
+def test_serverless_triage_no_datapoints_limits_summary():
+    cp, _ = _sl_plane({"ServerlessCaches": [_sl_cache()]}, None, {})
+    limits = next(s for s in cp.serverless_triage("sc")["sections"] if s["section"] == "limits")
+    assert limits["summary"] == "over 6h: no datapoints"
+
+
+def test_serverless_triage_real_zero_throttled_keeps_count():
+    cp, _ = _sl_plane({"ServerlessCaches": [_sl_cache()]}, None, {"sc|ThrottledCmds": [0.0, 0.0]})
+    limits = next(s for s in cp.serverless_triage("sc")["sections"] if s["section"] == "limits")
+    assert limits["summary"] == "over 6h: 0 throttled command(s)"
