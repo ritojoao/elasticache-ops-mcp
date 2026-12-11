@@ -42,8 +42,8 @@ Before 1.0.0 a minor version can change behaviour; such changes are listed under
 ### Fixed
 - `ELASTICACHE_HOST` and `ELASTICACHE_READER_HOST` accept only a host name or an IP address. A pasted connection URL
   (`rediss://user:password@host:6379/0`) used to be taken as the host, and the `node_*` tools returned it whole,
-  password included (`node_connectivity` in `endpoint.host`, the other tools in the `ConnectionError` message). The tool
-  call now stops with an error that names the variable and never the value.
+  password included (`node_connectivity` in `endpoint.host`, the other tools in the `ConnectionError` message). Such a
+  value now stops startup with an error that names the variable and never the value.
 - `aws_*` tools return `{error: "ResponseParserError", message, hint}` when the AWS endpoint answers with something that
   is not an AWS response (a proxy page, a wrong `AWS_ENDPOINT_URL`, an emulator without the API). Before, the botocore
   exception escaped as a raw tool error with the whole HTML body.
