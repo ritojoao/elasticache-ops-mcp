@@ -86,7 +86,7 @@ class FakeRedis:
     def close(self):
         self.closed = True
 
-    def scan(self, cursor=0, match=None, count=10):
+    def scan(self, cursor=0, match=None, count=10, **_options):
         self.scan_calls += 1
         if self.scan_delay:
             time.sleep(self.scan_delay)
@@ -204,7 +204,14 @@ AUDIT_AWS_RESPONSES: dict[str, dict[str, Any]] = {
         ]
     },
     "DescribeServerlessCaches": {
-        "ServerlessCaches": [{"ServerlessCacheName": "audit-sc", "Status": "available", "Engine": "valkey"}]
+        "ServerlessCaches": [
+            {
+                "ServerlessCacheName": "audit-sc",
+                "Status": "available",
+                "Engine": "valkey",
+                "ARN": "arn:aws:elasticache:us-east-1:123456789012:serverlesscache:audit-sc",
+            }
+        ]
     },
     "GetMetricData": {"MetricDataResults": []},
 }

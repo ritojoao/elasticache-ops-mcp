@@ -37,7 +37,7 @@ with several actions degrade to a partial answer when only some are denied.
 | `aws_security_audit` | `elasticache:DescribeCacheClusters`, `elasticache:DescribeCacheEngineVersions`, `elasticache:DescribeReplicationGroups`, `elasticache:DescribeServerlessCaches`, `elasticache:DescribeUserGroups`, `elasticache:DescribeUsers` |
 | `aws_serverless_caches` | `elasticache:DescribeServerlessCaches` |
 | `aws_serverless_snapshots` | `elasticache:DescribeServerlessCacheSnapshots`, `elasticache:DescribeServerlessCaches` |
-| `aws_serverless_triage` | `cloudwatch:GetMetricData`, `elasticache:DescribeEvents`, `elasticache:DescribeServerlessCacheSnapshots`, `elasticache:DescribeServerlessCaches` |
+| `aws_serverless_triage` | `cloudwatch:GetMetricData`, `elasticache:DescribeEvents`, `elasticache:DescribeServerlessCacheSnapshots`, `elasticache:DescribeServerlessCaches`, `elasticache:ListTagsForResource` |
 | `aws_service_updates` | `elasticache:DescribeServiceUpdates` |
 | `aws_shard_balance` | `cloudwatch:GetMetricData`, `elasticache:DescribeReplicationGroups` |
 | `aws_snapshot_restore_readiness` | `elasticache:DescribeCacheClusters`, `elasticache:DescribeReplicationGroups`, `elasticache:DescribeServerlessCacheSnapshots`, `elasticache:DescribeServerlessCaches`, `elasticache:DescribeSnapshots` |
@@ -74,4 +74,4 @@ with several actions degrade to a partial answer when only some are denied.
 | `elasticache:DescribeUpdateActions` | `aws_maintenance`, `aws_triage`, `aws_upgrade_plan` |
 | `elasticache:DescribeUserGroups` | `aws_security_audit`, `aws_user_access_map`, `aws_user_groups`, `aws_users` |
 | `elasticache:DescribeUsers` | `aws_security_audit`, `aws_user_access_map`, `aws_user_groups`, `aws_users` |
-| `elasticache:ListTagsForResource` | `aws_cluster_overview`, `aws_triage` |
+| `elasticache:ListTagsForResource` | `aws_cluster_overview`, `aws_serverless_triage`, `aws_triage` |

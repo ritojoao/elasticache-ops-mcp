@@ -335,7 +335,7 @@ def _cost_serverless(c: dict, summary: dict[str, dict]) -> tuple[dict, list[dict
     used = summary.get("BytesUsedForCache") or {}
     out += _serverless_limit_findings(name, summary, c.get("CacheUsageLimits"), 3600)
     view = _limits_view(c.get("CacheUsageLimits"), summary, 3600)
-    idle = bool(ecpu.get("points")) and ecpu.get("max") == 0
+    idle = ecpu.get("points", 0) >= MIN_COST_POINTS and ecpu.get("max") == 0
     if idle:
         floor = _serverless_billed_floor_gb(c)
         out.append(

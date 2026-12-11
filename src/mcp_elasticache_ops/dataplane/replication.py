@@ -186,8 +186,15 @@ def cluster(r: redis.Redis, serverless: bool = False) -> dict:
     coverage: dict[str, int] = Counter()
     for row in slots or []:
         start, end, master = row[0], row[1], row[2]
-        host = _s(master[0]) if master else "?"
-        coverage[f"{host}:{master[1]}"] += int(end) - int(start) + 1
+        host = _s(master[0]) if master else None
+        if host and len(master) > 1:
+            key = f"{host}:{master[1]}"
+        else:
+            # Null or empty host (unknown-endpoint, or hostname type without a hostname):
+            # key by node id so distinct primaries stay distinct, else by slot range.
+            node_id = _s(master[2]) if len(master) > 2 else None
+            key = str(node_id) if node_id else f"?{start}-{end}"
+        coverage[key] += int(end) - int(start) + 1
     notes += _serverless_hint(serverless)
     return {
         "cluster_enabled": True,

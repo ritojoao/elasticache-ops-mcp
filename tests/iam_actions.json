@@ -123,7 +123,8 @@
   "cloudwatch:GetMetricData",
   "elasticache:DescribeEvents",
   "elasticache:DescribeServerlessCacheSnapshots",
-  "elasticache:DescribeServerlessCaches"
+  "elasticache:DescribeServerlessCaches",
+  "elasticache:ListTagsForResource"
  ],
  "aws_service_updates": [
   "elasticache:DescribeServiceUpdates"
