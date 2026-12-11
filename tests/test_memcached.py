@@ -689,3 +689,90 @@ async def test_memcached_stats_server_error_reply_is_structured(monkeypatch, fak
     assert not res.is_error
     _assert_structured(res.structured_content)
     assert "SERVER_ERROR" in res.structured_content["message"]
+
+
+@pytest.fixture()
+def scripted_peer():
+    """A TCP peer that reads one request, sends ``reply`` (may be empty), then closes without ``END``."""
+    srv = socket.socket()
+    srv.bind(("127.0.0.1", 0))
+    srv.listen()
+    state = {"reply": b""}
+
+    def serve():
+        while True:
+            try:
+                conn, _ = srv.accept()
+            except OSError:
+                return
+            with conn:
+                conn.recv(1024)
+                if state["reply"]:
+                    conn.sendall(state["reply"])
+                conn.shutdown(socket.SHUT_WR)
+
+    threading.Thread(target=serve, daemon=True).start()
+    yield srv.getsockname()[1], state
+    srv.close()
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [b"", b"STAT version 1.6.29\r\nSTAT curr_items 5\r\nSTAT by"],
+    ids=["closed-without-a-reply", "cut-before-END"],
+)
+def test_incomplete_reply_is_an_error_not_an_empty_node(scripted_peer, reply):
+    port, state = scripted_peer
+    state["reply"] = reply
+    with pytest.raises(ConnectionError, match="before the reply was complete"):
+        memcached.stats("127.0.0.1", port, "", timeout=2)
+    with pytest.raises(ConnectionError):
+        memcached.summary("127.0.0.1", port, timeout=2)
+    report = memcached.node_report("127.0.0.1", port, 2)
+    assert report["status"] == "error" and "ConnectionError" in report["error"]
+    out = memcached.cluster_stats([("127.0.0.1", port)], timeout=2)
+    assert out["status"] == "error" and out["nodes_ok"] == 0
+    assert out["error"] == "AllNodesUnreachable"
+
+
+def test_cluster_counts_a_peer_that_closes_silently_as_down(fake_memcached, scripted_peer):
+    live, _ = fake_memcached
+    dead, state = scripted_peer
+    state["reply"] = b""
+    out = memcached.cluster_stats([("127.0.0.1", live), ("127.0.0.1", dead)], timeout=2)
+    assert out["status"] == "partial" and out["nodes_ok"] == 1
+    assert out["summary"]["curr_items"] == 10, "the silent peer must not be summed in as an empty node"
+
+
+def test_discovery_reports_an_endpoint_that_closes_silently(scripted_peer):
+    port, state = scripted_peer
+    state["reply"] = b""
+    out = memcached.discovery_report({"CacheClusterId": "c1"}, "127.0.0.1", port, 2)
+    assert out["status"] == "error" and out["error"] == "ConnectionError"
+
+
+def test_a_resp_reply_fails_fast_instead_of_waiting_for_the_timeout():
+    """A Redis/Valkey port answers ``-ERR unknown command`` at once and then keeps the socket open."""
+    import time
+
+    srv = socket.socket()
+    srv.bind(("127.0.0.1", 0))
+    srv.listen()
+    done = threading.Event()
+
+    def serve():
+        conn, _ = srv.accept()
+        with conn:
+            conn.recv(1024)
+            conn.sendall(b"-ERR unknown command 'stats', with args beginning with: \r\n")
+            done.wait(10)
+
+    threading.Thread(target=serve, daemon=True).start()
+    started = time.monotonic()
+    try:
+        with pytest.raises(RuntimeError, match="did not send a memcached reply"):
+            memcached.stats("127.0.0.1", srv.getsockname()[1], "", timeout=5)
+    finally:
+        done.set()
+        srv.close()
+    assert time.monotonic() - started < 2, "the node answered at once; waiting for the 5 s timeout hides what it is"
