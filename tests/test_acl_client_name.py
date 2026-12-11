@@ -122,3 +122,14 @@ def test_only_a_denied_client_command_drops_the_name(message, dropped):
     client = _client(1)
     assert client._drop_client_name(redis.exceptions.NoPermissionError(message)) is dropped
     assert (client.connection_pool.connection_kwargs["client_name"] is None) is dropped
+
+
+def test_the_handshake_sends_no_client_setinfo(restricted_server):
+    """CLIENT SETINFO is denied to a read-only user and lands in ACL LOG on every new connection.
+
+    node_acl_log then counted the server's own handshake as denied commands and raised an "ACL spike" warning.
+    """
+    port, seen = restricted_server
+    client = _client(port)
+    assert client.ping() is True
+    assert (b"CLIENT", b"SETINFO") not in seen

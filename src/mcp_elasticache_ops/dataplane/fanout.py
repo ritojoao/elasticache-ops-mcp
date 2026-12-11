@@ -94,7 +94,17 @@ def _fan_out_primaries(
         futures = {}
         for node in sorted(primaries, key=_endpoint):
             ep = _endpoint(node)
-            if node["failing"]:
+            if node["failing"] and not node.get("slot_count"):
+                # A dead former primary keeps its "master,fail" flag after a replica took over its slots. It owns
+                # nothing, so it is not a shard: report it, but keep it out of the shard counts and `partial`.
+                outcomes[ep] = {
+                    "status": "unreachable",
+                    "stale": True,
+                    "severity": "warning",
+                    "error": "flagged as failing in CLUSTER NODES and owns no slots (another primary took them "
+                    "over); not contacted",
+                }
+            elif node["failing"]:
                 outcomes[ep] = {"status": "unreachable", "error": "flagged as failing in CLUSTER NODES; not contacted"}
             else:
                 futures[ep] = pool.submit(run, node)
@@ -112,6 +122,7 @@ def _fan_out_primaries(
 
 
 def _shard_counts(outcomes: dict[str, dict]) -> dict[str, Any]:
+    outcomes = {ep: o for ep, o in outcomes.items() if not o.get("stale")}
     total = len(outcomes)
     ok = sum(1 for o in outcomes.values() if o["status"] == "ok")
     partial = sum(1 for o in outcomes.values() if o["status"] == "partial")
@@ -131,6 +142,8 @@ def _partial_nodes(outcomes: dict[str, dict]) -> list[dict]:
     """Nodes whose answer is incomplete (budget ran out, hung, failed), for a top-level ``partial_nodes`` list."""
     out: list[dict] = []
     for ep, o in outcomes.items():
+        if o.get("stale"):
+            continue
         if o["status"] == "unreachable":
             out.append({"node": ep, "status": "unreachable", "reason": o["error"]})
         elif o["status"] == "partial":

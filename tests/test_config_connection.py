@@ -648,3 +648,23 @@ def test_unreadable_password_file_raises_config_error(monkeypatch, tmp_path, kin
     assert "ELASTICACHE_PASSWORD_FILE" in message
     assert str(path) in message
     assert "s3cret" not in message
+
+
+def test_unreachable_node_fails_within_the_configured_timeout():
+    """redis-py 8 retries a timed-out connection 10 times by default; a call must take ~one timeout, not ten."""
+    import socket
+    import time
+
+    import redis
+
+    from mcp_elasticache_ops.config import DataPlaneConfig
+    from mcp_elasticache_ops.connection import build_client
+
+    with socket.socket() as srv:  # accepts connections in the kernel backlog but never answers
+        srv.bind(("127.0.0.1", 0))
+        srv.listen(1)
+        client = build_client(DataPlaneConfig(host="127.0.0.1", port=srv.getsockname()[1], socket_timeout=0.3))
+        start = time.monotonic()
+        with pytest.raises(redis.exceptions.RedisError):
+            client.ping()
+        assert time.monotonic() - start < 1.5

@@ -117,7 +117,7 @@ def test_keyspace_sizes_scan_count_stays_inside_the_safe_client_cap():
     counts = []
 
     class Spy(FakeRedis):
-        def scan(self, cursor=0, match=None, count=10):
+        def scan(self, cursor=0, match=None, count=10, **_options):
             counts.append(count)
             return super().scan(cursor=cursor, match=match, count=count)
 
