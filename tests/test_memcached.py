@@ -689,3 +689,17 @@ async def test_memcached_stats_server_error_reply_is_structured(monkeypatch, fak
     assert not res.is_error
     _assert_structured(res.structured_content)
     assert "SERVER_ERROR" in res.structured_content["message"]
+
+
+def test_memcached_hints_name_only_settings_the_server_reads():
+    """A hint that names an environment variable nothing reads sends the user to a setting with no effect."""
+    import re
+    from pathlib import Path
+
+    import mcp_elasticache_ops as pkg
+
+    root = Path(pkg.__file__).parent
+    config_names = set(re.findall(r'"((?:MEMCACHED|ELASTICACHE)_[A-Z_]+)"', (root / "config.py").read_text("utf-8")))
+    hinted = set(re.findall(r"\b((?:MEMCACHED|ELASTICACHE)_[A-Z_]+)\b", memcached.NODE_HINT))
+    assert hinted, "NODE_HINT is expected to name its settings"
+    assert hinted <= config_names, f"NODE_HINT names settings config.py never reads: {sorted(hinted - config_names)}"

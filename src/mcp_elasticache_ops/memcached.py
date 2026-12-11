@@ -25,7 +25,7 @@ def error_result(error: str, message: str, hint: str, **extra) -> dict:
 
 NODE_HINT = (
     "Check MEMCACHED_HOST/MEMCACHED_PORT (or MEMCACHED_NODES), that the node is reachable from this host "
-    "(security group, routing), and raise MEMCACHED_TIMEOUT if it answers slowly."
+    "(security group, routing), and raise ELASTICACHE_TIMEOUT if it answers slowly."
 )
 
 
