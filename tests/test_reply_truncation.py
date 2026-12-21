@@ -123,7 +123,7 @@ class ScanRedis:
     def info(self, *_):
         return {"used_memory": 1024}
 
-    def scan(self, cursor=0, match=None, count=None):
+    def scan(self, cursor=0, match=None, count=None, **_options):
         return 0, limit_reply([f"key:{i}".encode() for i in range(HUGE_ITEMS)])
 
     def pipeline(self, *_, **__):

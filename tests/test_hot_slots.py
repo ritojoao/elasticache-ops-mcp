@@ -181,3 +181,31 @@ def test_unreachable_shard_never_gets_an_offenders_probe():
     out = dataplane.cluster_hot_slots(seed, factory, slots_per_shard=8, max_seconds=5)
     assert out["per_shard"]["10.0.0.2:6379"]["status"] == "unreachable"
     assert "offenders" not in out["per_shard"]["10.0.0.2:6379"]
+
+
+def _with_dead_node(dead_slots: str) -> tuple[FakeRedis, object]:
+    a = _shard("a1 10.0.0.1:6379@16379 myself,master - 0 0 1 connected 0-3\n", 2000, {}, range(0, 4))
+    b = _shard("b1 10.0.0.2:6379@16379 myself,master - 0 0 2 connected 4-7\n", 2000, {}, range(4, 8))
+    clients = {"10.0.0.1:6379": a, "10.0.0.2:6379": b}
+    seed = FakeRedis(infos={"cluster": {"cluster_enabled": 1}})
+    seed.commands["CLUSTER NODES"] = (
+        SEED_NODES + f"c1 10.0.0.3:6379@16379 master,fail - 0 0 3 connected {dead_slots}".rstrip() + "\n"
+    )
+    return seed, lambda h, p: clients[f"{h}:{p}"]
+
+
+def test_dead_former_primary_without_slots_is_not_a_shard():
+    """After an automatic failover the old primary stays `master,fail` with no slots; it is not a missed shard."""
+    seed, factory = _with_dead_node("")
+    out = dataplane.cluster_hot_slots(seed, factory, max_seconds=5)
+    assert out["reached"] == "reached 2/2 shards", out["reached"]
+    assert out["partial"] is False and out["partial_nodes"] == []
+    dead = [f for f in out["findings"] if "10.0.0.3:6379" in f["message"]]
+    assert dead and dead[0]["severity"] == "warning"
+
+
+def test_failed_primary_that_still_owns_slots_is_an_unreachable_shard():
+    seed, factory = _with_dead_node("8-11")
+    out = dataplane.cluster_hot_slots(seed, factory, max_seconds=5)
+    assert out["reached"] == "reached 2/3 shards" and out["partial"] is True
+    assert any(f["severity"] == "critical" and "10.0.0.3:6379" in f["message"] for f in out["findings"])

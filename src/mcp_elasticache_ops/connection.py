@@ -15,7 +15,9 @@ import boto3
 import redis
 from botocore.auth import SigV4QueryAuth
 from botocore.awsrequest import AWSRequest
+from redis.backoff import NoBackoff
 from redis.credentials import CredentialProvider
+from redis.retry import Retry
 
 from .config import DataPlaneConfig
 from .safe_client import SafeRedis
@@ -69,6 +71,12 @@ def client_kwargs(cfg: DataPlaneConfig) -> dict[str, Any]:
         "decode_responses": True,
         "encoding_errors": "backslashreplace",
         "client_name": "mcp-elasticache-ops",
+        # No CLIENT SETINFO: a read-only user may not run it, and each denial on every new connection
+        # lands in ACL LOG, where node_acl_log would report it as a denied command.
+        "driver_info": None,
+        # redis-py 8 retries a timed-out or refused connection 10 times by default, so an unreachable node took
+        # about 14 s for a 1 s timeout. One attempt keeps a tool call within the configured ELASTICACHE_TIMEOUT.
+        "retry": Retry(NoBackoff(), 0),
     }
     if cfg.use_iam_auth:
         kwargs["credential_provider"] = IamCredentialProvider(cfg)

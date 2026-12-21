@@ -86,7 +86,7 @@ class FakeRedis:
     def close(self):
         self.closed = True
 
-    def scan(self, cursor=0, match=None, count=10):
+    def scan(self, cursor=0, match=None, count=10, **_options):
         self.scan_calls += 1
         if self.scan_delay:
             time.sleep(self.scan_delay)
