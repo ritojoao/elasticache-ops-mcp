@@ -2,6 +2,7 @@
 
 import socket
 import threading
+from typing import BinaryIO
 
 import pytest
 import redis
@@ -12,9 +13,8 @@ from mcp_elasticache_ops.safe_client import SafeRedis
 INFO = b"# Server\r\nredis_version:5.0.6\r\nredis_mode:standalone\r\nrole:master\r\nuptime_in_seconds:10\r\n"
 
 
-def _read_command(conn: socket.socket) -> list[bytes] | None:
+def _read_command(f: BinaryIO) -> list[bytes] | None:
     """One RESP array of bulk strings; None when the client closed."""
-    f = conn.makefile("rb")
     head = f.readline()
     if not head:
         return None
@@ -36,8 +36,8 @@ def redis5():
     seen: list[bytes] = []
 
     def handle(conn: socket.socket) -> None:
-        with conn:
-            while (args := _read_command(conn)) is not None:
+        with conn, conn.makefile("rb") as f:  # one reader per connection: the client pipelines commands
+            while (args := _read_command(f)) is not None:
                 name = args[0].upper()
                 seen.append(name)
                 if name == b"HELLO":
