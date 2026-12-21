@@ -29,6 +29,10 @@ NODE_HINT = (
 )
 
 
+# Every reply to the allowed commands starts with one of these (a stats line, END, VERSION, CONFIG or an error).
+_REPLY_PREFIXES = (b"STAT ", b"END", b"VERSION ", b"CONFIG ", b"ERROR", b"CLIENT_ERROR", b"SERVER_ERROR")
+
+
 def _query(host: str, port: int, command: str, timeout: float) -> list[str]:
     if command not in ALLOWED_COMMANDS:  # defence in depth: nothing but stats/version ever reaches the socket
         raise ValueError(f"memcached command not allowed: {command!r}")
@@ -38,12 +42,19 @@ def _query(host: str, port: int, command: str, timeout: float) -> list[str]:
         while True:
             chunk = sock.recv(65536)
             if not chunk:
-                break
+                # a peer that closes before END (e.g. a proxy whose backend is gone) is not a node with no stats
+                raise ConnectionError(f"{host}:{port} closed the connection before the reply was complete")
             buf += chunk
             if buf.endswith(b"END\r\n") or buf.startswith(b"VERSION") and buf.endswith(b"\r\n"):
                 break
             if buf.startswith((b"ERROR", b"CLIENT_ERROR", b"SERVER_ERROR")):
                 raise RuntimeError(buf.decode("ascii", "replace").strip())
+            if b"\r\n" in buf and not buf.startswith(_REPLY_PREFIXES):
+                # e.g. a Redis/Valkey port: it answers `-ERR ...` at once and keeps the socket open
+                first = buf.split(b"\r\n", 1)[0][:80].decode("ascii", "replace")
+                raise RuntimeError(
+                    f"{host}:{port} did not send a memcached reply (got {first!r}); is this a memcached port?"
+                )
     return [line for line in buf.decode("utf-8", "replace").split("\r\n") if line and line != "END"]
 
 
