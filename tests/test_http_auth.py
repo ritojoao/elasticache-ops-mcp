@@ -79,6 +79,25 @@ def test_weak_token_from_file_names_the_file(monkeypatch, tmp_path):
         http_auth_token()
 
 
+def test_token_file_that_is_not_utf8_is_a_config_error(monkeypatch, tmp_path):
+    f = tmp_path / "token"
+    f.write_bytes(TOKEN.encode() + b"\xff\xfe")
+    monkeypatch.setenv("MCP_AUTH_TOKEN_FILE", str(f))
+    with pytest.raises(ConfigError, match="MCP_AUTH_TOKEN_FILE .* not valid UTF-8") as err:
+        http_auth_token()
+    assert TOKEN not in str(err.value)
+
+
+def test_token_file_that_is_not_utf8_stops_startup_cleanly(monkeypatch, tmp_path, capsys):
+    f = tmp_path / "token"
+    f.write_bytes(TOKEN.encode() + b"\xff\xfe")
+    monkeypatch.setenv("MCP_AUTH_TOKEN_FILE", str(f))
+    with pytest.raises(SystemExit) as exc:
+        server._http_auth(_parser(), "127.0.0.1", allow_unauthenticated=False)
+    assert exc.value.code == 2
+    assert "not valid UTF-8" in capsys.readouterr().err
+
+
 def test_missing_token_file_names_the_variable(monkeypatch, tmp_path):
     monkeypatch.setenv("MCP_AUTH_TOKEN_FILE", str(tmp_path / "absent"))
     with pytest.raises(ConfigError, match="MCP_AUTH_TOKEN_FILE .* cannot read"):
