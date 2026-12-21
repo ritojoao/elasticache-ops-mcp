@@ -79,6 +79,25 @@ def test_weak_token_from_file_names_the_file(monkeypatch, tmp_path):
         http_auth_token()
 
 
+def test_token_file_that_is_not_utf8_is_a_config_error(monkeypatch, tmp_path):
+    f = tmp_path / "token"
+    f.write_bytes(TOKEN.encode() + b"\xff\xfe")
+    monkeypatch.setenv("MCP_AUTH_TOKEN_FILE", str(f))
+    with pytest.raises(ConfigError, match="MCP_AUTH_TOKEN_FILE .* not valid UTF-8") as err:
+        http_auth_token()
+    assert TOKEN not in str(err.value)
+
+
+def test_token_file_that_is_not_utf8_stops_startup_cleanly(monkeypatch, tmp_path, capsys):
+    f = tmp_path / "token"
+    f.write_bytes(TOKEN.encode() + b"\xff\xfe")
+    monkeypatch.setenv("MCP_AUTH_TOKEN_FILE", str(f))
+    with pytest.raises(SystemExit) as exc:
+        server._http_auth(_parser(), "127.0.0.1", allow_unauthenticated=False)
+    assert exc.value.code == 2
+    assert "not valid UTF-8" in capsys.readouterr().err
+
+
 def test_missing_token_file_names_the_variable(monkeypatch, tmp_path):
     monkeypatch.setenv("MCP_AUTH_TOKEN_FILE", str(tmp_path / "absent"))
     with pytest.raises(ConfigError, match="MCP_AUTH_TOKEN_FILE .* cannot read"):
@@ -246,3 +265,68 @@ def test_allowed_hosts_lets_a_local_proxy_keep_the_client_host():
     finally:
         proc.terminate()
         proc.wait(timeout=10)
+
+
+def _run_main(monkeypatch, argv):
+    """Run server.main(argv) with mcp.run replaced by a recorder; returns the recorded keyword arguments."""
+    calls: list[dict] = []
+    monkeypatch.setattr(server.mcp, "run", lambda **kw: calls.append(kw))
+    monkeypatch.setattr(server.mcp, "auth", None)
+    server.main(argv)
+    return calls
+
+
+def test_main_http_passes_bind_and_guard_settings_to_fastmcp(monkeypatch):
+    monkeypatch.setenv("MCP_ALLOWED_HOSTS", "ops.example, ops.example:*")
+    (call,) = _run_main(monkeypatch, ["--transport", "http", "--host", "127.0.0.1", "--port", "8123"])
+    assert call["transport"] == "http"
+    assert (call["host"], call["port"]) == ("127.0.0.1", 8123)
+    assert call["host_origin_protection"] == "auto"
+    assert call["allowed_hosts"] == ["ops.example", "ops.example:*"]
+    assert server.mcp.auth is None
+
+
+def test_main_http_without_allowed_hosts_passes_none(monkeypatch):
+    (call,) = _run_main(monkeypatch, ["--transport", "http"])
+    assert call["allowed_hosts"] is None
+
+
+def test_main_http_installs_the_bearer_verifier(monkeypatch):
+    monkeypatch.setenv("MCP_AUTH_TOKEN", TOKEN)
+    _run_main(monkeypatch, ["--transport", "http", "--host", "0.0.0.0"])
+    assert isinstance(server.mcp.auth, StaticBearerToken)
+
+
+def test_main_http_public_bind_without_token_never_starts(monkeypatch, capsys):
+    calls: list[dict] = []
+    monkeypatch.setattr(server.mcp, "run", lambda **kw: calls.append(kw))
+    with pytest.raises(SystemExit) as exc:
+        server.main(["--transport", "http", "--host", "0.0.0.0"])
+    assert exc.value.code == 2
+    assert calls == []
+    assert "MCP_AUTH_TOKEN" in capsys.readouterr().err
+
+
+def test_main_http_allow_unauthenticated_env_flag(monkeypatch):
+    monkeypatch.setenv("MCP_ALLOW_UNAUTHENTICATED", "true")
+    (call,) = _run_main(monkeypatch, ["--transport", "http", "--host", "0.0.0.0"])
+    assert call["host"] == "0.0.0.0"
+    assert server.mcp.auth is None
+
+
+def test_main_http_bad_allowed_hosts_stops_startup(monkeypatch, capsys):
+    monkeypatch.setenv("MCP_ALLOWED_HOSTS", "bad host")
+    calls: list[dict] = []
+    monkeypatch.setattr(server.mcp, "run", lambda **kw: calls.append(kw))
+    with pytest.raises(SystemExit) as exc:
+        server.main(["--transport", "http"])
+    assert exc.value.code == 2
+    assert calls == []
+    assert "MCP_ALLOWED_HOSTS" in capsys.readouterr().err
+
+
+def test_main_stdio_never_touches_http_settings(monkeypatch):
+    monkeypatch.setenv("MCP_AUTH_TOKEN", TOKEN)
+    (call,) = _run_main(monkeypatch, ["--transport", "stdio"])
+    assert call == {"transport": "stdio", "show_banner": False}
+    assert server.mcp.auth is None
