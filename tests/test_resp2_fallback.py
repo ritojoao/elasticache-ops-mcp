@@ -88,3 +88,13 @@ def test_a_client_made_from_a_url_falls_back_too(redis5):
     port, _ = redis5
     client = SafeRedis.from_url(f"redis://127.0.0.1:{port}/0", decode_responses=True, socket_timeout=2)
     assert client.info()["redis_version"] == "5.0.6"
+
+
+def test_later_connections_stay_on_resp2(redis5):
+    port, seen = redis5
+    client = SafeRedis(host="127.0.0.1", port=port, decode_responses=True, socket_timeout=2)
+    assert client.ping() is True
+    client.connection_pool.disconnect()
+    client.connection_pool.reset()  # the next command builds a new connection object
+    assert client.ping() is True
+    assert seen.count(b"HELLO") == 1, "a new connection must not try RESP3 again"
