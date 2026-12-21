@@ -6,6 +6,7 @@ environment (or an AUTH token file) and are never logged or returned by tools.
 
 from __future__ import annotations
 
+import ipaddress
 import os
 import re
 from dataclasses import dataclass, field
@@ -48,6 +49,34 @@ def _float(name: str, default: float, lo: float, hi: float) -> float:
     return value
 
 
+# Characters that mark a URL, a credential or a host:port pair. A host name needs none of them.
+_NOT_IN_HOST = re.compile(r"[\s\x00-\x1f\x7f/@?#\[\]\\]")
+
+
+def _is_ip_address(value: str) -> bool:
+    address, _, zone = value.partition("%")  # fe80::1%eth0
+    try:
+        parsed = ipaddress.ip_address(address)
+    except ValueError:
+        return False
+    return not zone or parsed.version == 6
+
+
+def _host(name: str, default: str | None) -> str | None:
+    """A host name or IP address. The value is never echoed: a pasted URL can carry a password."""
+    raw = os.getenv(name)
+    if raw is None or raw.strip() == "":
+        return default
+    value = raw.strip()
+    # outside an IP address, ":" means host:port or user:password and "%" means URL encoding
+    if _NOT_IN_HOST.search(value) or (not _is_ip_address(value) and (":" in value or "%" in value)):
+        raise ConfigError(
+            f"{name} must be a host name or IP address, not a URL or host:port "
+            "(set the port, user, password and TLS with their own variables)"
+        )
+    return value
+
+
 @dataclass(frozen=True)
 class DataPlaneConfig:
     """Connection to a Redis OSS / Valkey endpoint (primary, reader or node)."""
@@ -80,7 +109,7 @@ class DataPlaneConfig:
             except UnicodeDecodeError as exc:
                 raise ConfigError(f"{source}: the file is not valid UTF-8") from exc
         cfg = cls(
-            host=os.getenv("ELASTICACHE_HOST", "127.0.0.1"),
+            host=_host("ELASTICACHE_HOST", "127.0.0.1") or "127.0.0.1",
             port=_int("ELASTICACHE_PORT", 6379, 1, 65535),
             username=os.getenv("ELASTICACHE_USERNAME") or None,
             password=password,
@@ -91,7 +120,7 @@ class DataPlaneConfig:
             use_iam_auth=_bool(os.getenv("ELASTICACHE_USE_IAM_AUTH")),
             iam_cache_name=os.getenv("ELASTICACHE_IAM_CACHE_NAME") or None,
             aws_region=os.getenv("AWS_REGION") or os.getenv("AWS_DEFAULT_REGION") or None,
-            reader_host=os.getenv("ELASTICACHE_READER_HOST") or None,
+            reader_host=_host("ELASTICACHE_READER_HOST", None),
             db=_int("ELASTICACHE_DB", 0, 0, 1_000_000),
             socket_timeout=_float("ELASTICACHE_TIMEOUT", 5.0, 0, 600),
         )

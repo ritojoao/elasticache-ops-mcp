@@ -392,19 +392,19 @@ def keyspace_sample(
     mem_info = r.info()  # default INFO carries memory, stats and cluster: one round trip for all three
     policy = str(mem_info.get("maxmemory_policy", ""))
     lfu = "lfu" in policy
-    keys: list[str] = []
+    keys: list[str | bytes] = []  # raw names: a key that is not UTF-8 must be sent back byte for byte
     cursor = 0
     reply_cut = False  # a SCAN batch cut by limit_reply means keys were lost: the report says so
     scan_note: str | None = None  # SCAN refused by the ACL: report an empty, partial sample instead of failing
     while True:
         try:
-            cursor, batch = r.scan(cursor=cursor, match=match, count=scan_count)
+            cursor, batch = r.scan(cursor=cursor, match=match, count=scan_count, NEVER_DECODE=True)
         except redis.exceptions.NoPermissionError as exc:
             scan_note = command_support_note("SCAN", None, str(exc))
             partial_reason = scan_note
             break
         reply_cut = reply_cut or reply_truncation(batch) is not None
-        keys.extend(k.decode() if isinstance(k, bytes) else k for k in batch)
+        keys.extend(batch)
         if cursor == 0 or len(keys) >= sample_size:
             break
         if clock() >= deadline:
@@ -414,7 +414,7 @@ def keyspace_sample(
             time.sleep(pause_ms / 1000)
     keys = keys[:sample_size]
 
-    rows = []
+    rows: list[dict[str, Any]] = []
     for i in range(0, len(keys), PIPELINE_CHUNK):
         if clock() >= deadline:
             partial_reason = partial_reason or f"time budget of {max_seconds:g}s exhausted while inspecting keys"
@@ -439,7 +439,7 @@ def keyspace_sample(
             length = lengths[j] if tname in LENGTH_COMMAND and isinstance(lengths[j], int) else None
             rows.append(
                 {
-                    "key": _s(k),
+                    "key": k.decode("utf-8", "backslashreplace") if isinstance(k, bytes) else _s(k),
                     "type": tname,
                     "bytes": mem if isinstance(mem, int) else None,
                     "length": length,

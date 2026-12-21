@@ -122,6 +122,15 @@ class _TriageEmpty(BotoCoreError):
         super().__init__(detail=detail)
 
 
+def _overview_no_data(summary: dict, nodes: list[str]) -> list[dict]:
+    """One info finding per node whose every metric came back empty (the overview drops the collector's findings)."""
+    return [
+        finding("info", "no datapoints returned (check the id, region and time window)", resource=cid)
+        for cid in nodes
+        if all(s.get("points") == 0 for s in summary.get(cid, {}).values())
+    ]
+
+
 def _worst_status(findings: list[dict]) -> str:
     sevs = {f["severity"] for f in findings}
     if "critical" in sevs:
@@ -403,8 +412,9 @@ class _TriageMixin(_SecurityMixin):
                 limits = cache_box[0].get("CacheUsageLimits") if cache_box else None
                 found += _serverless_limit_findings(serverless_cache_name, metrics, limits, period)
                 view = _limits_view(limits, metrics, period)
-                throttled = (metrics.get("ThrottledCmds") or {}).get("sum") or 0
-                parts = [f"{throttled:.0f} throttled command(s)"]
+                throttle = metrics.get("ThrottledCmds") or {}
+                throttled = throttle.get("sum") or 0
+                parts = [f"{throttled:.0f} throttled command(s)" if throttle.get("points") else "no datapoints"]
                 for key, label in (("ecpu_used_pct", "ECPU peak"), ("data_storage_used_pct", "storage peak")):
                     if view.get(key) is not None:
                         parts.append(f"{label} {view[key]:.0f}% of limit")
@@ -619,6 +629,10 @@ class _TriageMixin(_SecurityMixin):
             for cid, n in nodes.items():
                 n["signals"] = {m: _signal(summary.get(cid, {}).get(m)) for m in OVERVIEW_METRICS}
                 n["p95"] = {m: _p95(series.get(cid, {}).get(m, {}).get("values", [])) for m in OVERVIEW_P95}
+            no_data = _overview_no_data(summary, list(nodes)) if summary else []
+            if no_data and len(no_data) == len(nodes) and status == "ok":
+                status = "partial"
+            findings += no_data
             if summary:
                 hinted = False
                 for cid in nodes:
@@ -637,12 +651,15 @@ class _TriageMixin(_SecurityMixin):
             tag_view, tag_findings = self._tag_context(replication_group_id, [g.get("ARN"), *member_arns])
             findings += tag_findings
             ordered = _sorted_findings(findings)
+            overall = _worst_status(ordered) if ordered else "ok"
+            if overall == "ok" and no_data and len(no_data) == len(nodes):
+                overall = "unknown"  # no signal at all is not a clean bill of health
             return {
                 "replication_group_id": replication_group_id,
                 "status": status,
                 **tag_view,
                 "window_minutes": int(minutes),
-                "overall": _worst_status(ordered) if ordered else "ok",
+                "overall": overall,
                 "topology": {k: v for k, v in topology.items() if k != "shards"},
                 "findings": ordered[:MAX_OVERVIEW_FINDINGS],
                 "findings_total": len(ordered),
