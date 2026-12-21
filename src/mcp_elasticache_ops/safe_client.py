@@ -453,6 +453,11 @@ class _GuardedConnectionMixin:
 
     _safe_packed_ok = False
 
+    def _fallback_to_resp2(self, error, parser, auth_args=None):
+        # redis-py 8.2 would downgrade this one connection and send HELLO again on every new one. Raise instead, so
+        # SafeRedis._use_resp2 moves the whole client to RESP2.
+        raise error
+
     def send_command(self, *args, **kwargs):
         _check_handshake_or_allowed(args)
         previous, self._safe_packed_ok = self._safe_packed_ok, True  # checked above
