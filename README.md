@@ -405,6 +405,8 @@ and commit the result. The `lint` job runs the same script and fails on `git dif
 
 ## More
 
+Related: [mysql-ops-mcp](https://github.com/ritojoao/mysql-ops-mcp) does the same read-only job for MySQL and MariaDB, and [mysql_partman](https://github.com/ritojoao/mysql_partman) manages MySQL partitions in pure SQL.
+
 [SECURITY.md](SECURITY.md) explains the read-only guarantee; [CHANGELOG.md](CHANGELOG.md) lists changes; [docs/best-practices.md](docs/best-practices.md) maps AWS guidance to the checks.
 
 ## License

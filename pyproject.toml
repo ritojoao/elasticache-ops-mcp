@@ -25,6 +25,12 @@ dependencies = [
     "redis>=8.1.0",
 ]
 
+[project.urls]
+Homepage = "https://github.com/ritojoao/elasticache-ops-mcp"
+Repository = "https://github.com/ritojoao/elasticache-ops-mcp"
+Issues = "https://github.com/ritojoao/elasticache-ops-mcp/issues"
+Changelog = "https://github.com/ritojoao/elasticache-ops-mcp/blob/main/CHANGELOG.md"
+
 [project.scripts]
 elasticache-ops-mcp = "mcp_elasticache_ops.server:main"
 mcp-elasticache-ops = "mcp_elasticache_ops.server:main"  # kept: the name of the console script in 0.3.0 and earlier
